@@ -42,6 +42,25 @@
   #tl{left:16px}#tr{right:16px;bottom:150px}#tc{left:16px;bottom:100px}
   #tc button{width:48px;height:48px;font-size:18px}
   @media (pointer:coarse){.touch{display:flex}#speed{bottom:auto;top:170px}#drs{bottom:auto;top:170px;right:150px}#info{bottom:auto;top:290px}}
+  #rot{display:none;font-size:15px;font-weight:700;padding:9px 18px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;flex:none}
+  @media (pointer:coarse){#rot{display:block}}
+  /* горизонтальный экран на телефоне */
+  body.wide.touchui #lap{top:6px;left:6px;font-size:10px;line-height:1.35;padding:5px 8px}
+  body.wide.touchui #map{top:6px;right:6px;width:96px;height:96px}
+  body.wide.touchui #info{top:6px;bottom:auto;right:108px;font-size:10px;line-height:1.35;padding:5px 8px}
+  body.wide.touchui #speed{top:auto;bottom:6px;right:auto;left:50%;transform:translateX(-50%);min-width:90px;padding:4px 10px;font-size:12px}
+  body.wide.touchui #speed b{font-size:26px}
+  body.wide.touchui #gear{font-size:18px}
+  body.wide.touchui #drs{display:none}
+  body.wide.touchui #msg{top:6px;font-size:13px;max-width:36%}
+  body.wide.touchui #tl{left:14px;bottom:14px}
+  body.wide.touchui #tr{right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,66px);gap:10px}
+  body.wide.touchui #tr button{width:66px;height:66px}
+  body.wide.touchui #tc{left:14px;bottom:100px;gap:8px}
+  body.wide.touchui #tc button{width:42px;height:42px;font-size:14px}
+  body.wide #menu h1{font-size:19px}
+  body.wide #menu p{display:none}
+  body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
 </style>
 </head>
 <body>
@@ -57,7 +76,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1549';
+const BUILD = '1223-1559';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -79,8 +98,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="tyres"></div>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
+  <button id="rot">⤾ Горизонтальный экран</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1549</div>
+  <div class="credit">Версия 1223-1559</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -1009,7 +1029,8 @@ const orbit = {az: 0.8, el: 0.3, dist: 7};
   cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); moved = 0; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p || !st.running) return;
-    const before = pts.size === 2 ? spread() : 0, dx = e.clientX - p.x, dy = e.clientY - p.y;
+    const before = pts.size === 2 ? spread() : 0; let dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (rotated) [dx, dy] = [dy, -dx];
     p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (moved < 8) return;                                   // случайное касание не переключает камеру
     st.cam = 4;
@@ -1772,6 +1793,7 @@ function openMenu(){ st.running = false; $('menu').style.display = 'flex'; $('re
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = () => {
+  if (matchMedia('(pointer:coarse)').matches) goFullscreen();
   startSound();
   audio?.ctx.resume?.();
   compound = menuTyre;
@@ -1790,6 +1812,33 @@ $('go').onclick = () => {
 
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg){ tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
+
+// ======================= ГОРИЗОНТАЛЬНЫЙ ЭКРАН =======================
+let forceWide = false, rotated = false;
+try { forceWide = localStorage.getItem('f1p_wide') === '1'; } catch(e){}
+function layout(){
+  rotated = forceWide && innerHeight > innerWidth;          // телефон стоит вертикально — поворачиваем картинку сами
+  const w = rotated ? innerHeight : innerWidth, h = rotated ? innerWidth : innerHeight, b = document.body;
+  Object.assign(b.style, rotated
+    ? {position: 'fixed', left: '0', top: '0', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: `translateX(${innerWidth}px) rotate(90deg)`}
+    : {position: '', left: '', top: '', width: '', height: '', transformOrigin: '', transform: ''});
+  b.classList.toggle('wide', w > h);
+  b.classList.toggle('touchui', matchMedia('(pointer:coarse)').matches);
+  camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+  $('rot').textContent = forceWide ? '⤾ Вертикальный экран' : '⤾ Горизонтальный экран';
+}
+function goFullscreen(){
+  try { if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && matchMedia('(pointer:coarse)').matches) tg.requestFullscreen(); } catch(e){}
+}
+$('rot').onclick = () => {
+  forceWide = !forceWide;
+  try { localStorage.setItem('f1p_wide', forceWide ? '1' : '0'); } catch(e){}
+  if (forceWide) goFullscreen();
+  layout();
+};
+addEventListener('resize', layout);
+for (const e of ['fullscreenChanged', 'viewportChanged']) try { tg?.onEvent(e, layout); } catch(err){}
+layout();
 
 // ======================= ЦИКЛ =======================
 const camPos = new THREE.Vector3();
@@ -1840,7 +1889,7 @@ function frame(now){
 }
 window.F1 = {wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
-addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
 </script>
 </body>
 </html>
