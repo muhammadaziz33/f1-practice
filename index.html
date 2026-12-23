@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-2026';
+const BUILD = '1223-2037';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-2026</div>
+  <div class="credit">Версия 1223-2037</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -177,7 +177,7 @@ const TEAM_FILES = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclare
 const TEAM_GLB = {}, teamAsked = {};
 function loadTeamCar(name){
   const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
-  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=1`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
+  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=2`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); teamAsked[name] = null; done(null); }));
 }
 // прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен, убраны чужие надписи)
@@ -1129,7 +1129,12 @@ function makeBreakable(car, wheels, key, front, rear){
 }
 function teamCar(t, car, wheelScreen = true){
   const root = TEAM_GLB[t.name].clone(true);
-  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    // наклейки лежат вплотную к кузову: чуть приподнимаем их, чтобы не мерцали
+    if (o.material.alphaTest > 0) Object.assign(o.material, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
+  });
   root.rotation.y = Math.PI; root.updateMatrixWorld(true);
   const W = [];
   root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
