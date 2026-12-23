@@ -42,6 +42,16 @@
   #tl{left:16px}#tr{right:16px;bottom:150px}#tc{left:16px;bottom:100px}
   #tc button{width:48px;height:48px;font-size:18px}
   @media (pointer:coarse){.touch{display:flex}#speed{bottom:auto;top:170px}#drs{bottom:auto;top:170px;right:150px}#info{bottom:auto;top:290px}}
+  #settings{position:fixed;inset:0;z-index:30;background:rgba(8,9,12,.97);display:none;flex-direction:column;align-items:center;gap:12px;padding:18px 14px 40px;box-sizing:border-box;overflow:auto}
+  #settings h1{margin:0;font-size:22px}
+  #settings h2{margin:6px 0 0;font-size:15px;opacity:.8;font-weight:600}
+  .rows{width:100%;max-width:700px;display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;background:#14151b;border-radius:10px;padding:8px 10px;font-size:13px}
+  .seg{display:flex;flex-wrap:wrap;gap:4px}
+  .seg button{border:0;border-radius:8px;padding:8px 11px;background:#262833;color:#fff;font:inherit;cursor:pointer}
+  .seg button.sel{background:#fff;color:#000;font-weight:700}
+  #openSet,#closeSet{font-size:15px;font-weight:700;padding:10px 26px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;cursor:pointer;flex:none}
+  #fps{display:none;left:50%;transform:translateX(-50%);bottom:8px;font-size:12px;padding:3px 8px}
   #rot{display:none;font-size:15px;font-weight:700;padding:9px 18px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;flex:none}
   @media (pointer:coarse){#rot{display:block}}
   /* горизонтальный экран на телефоне */
@@ -84,7 +94,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1641';
+const BUILD = '1223-1646';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -98,8 +108,6 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
   <h2>Режим</h2>
   <div class="grid" id="modes"></div>
-  <h2>Графика</h2>
-  <div class="grid" id="quality"></div>
   <h2>Погода</h2>
   <div class="grid" id="weather"></div>
   <h2>Трасса</h2>
@@ -108,12 +116,24 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="tyres"></div>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
-  <button id="rot">⤾ Горизонтальный экран</button>
-  <button id="tilt">Руль: кнопки</button>
+  <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1641</div>
+  <div class="credit">Версия 1223-1646</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
+
+<div id="settings">
+  <h1>Настройки</h1>
+  <h2>Графика</h2>
+  <div class="grid" id="quality"></div>
+  <div id="gfxRows" class="rows"></div>
+  <h2>Управление, звук и камера</h2>
+  <div id="gameRows" class="rows"></div>
+  <button id="tilt">Руль: кнопки</button>
+  <button id="rot">⤾ Горизонтальный экран</button>
+  <button id="closeSet">Готово</button>
+</div>
+<div id="fps" class="panel"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -125,12 +145,17 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 // ======================= КАЧЕСТВО ГРАФИКИ =======================
 const QUALITIES = [
-  {id:'high',   name:'Высокая', sub:'тени, свечение, облака, горы', dpr:2,   shadow:4096, area:40, trees:1.7, rain:1,   hiBots:true,  fancy:true,  bloom:true},
-  {id:'medium', name:'Средняя', sub:'баланс',                        dpr:1.5, shadow:1024, area:25, trees:1,   rain:.8,  hiBots:false, fancy:true,  bloom:false},
-  {id:'low',    name:'Низкая',  sub:'для слабых телефонов',          dpr:1,   shadow:0,    area:25, trees:.35, rain:.35, hiBots:false, fancy:false, bloom:false},
+  {id:'high',   name:'Высокая', sub:'всё включено',        dpr:2,   shadow:4096, area:40, trees:1.7, rain:1,   cars:2, fancy:true,  bloom:true},
+  {id:'medium', name:'Средняя', sub:'баланс',              dpr:1.5, shadow:1024, area:25, trees:1,   rain:.8,  cars:1, fancy:true,  bloom:false},
+  {id:'low',    name:'Низкая',  sub:'для слабых телефонов', dpr:1,   shadow:0,    area:25, trees:.35, rain:.35, cars:0, fancy:false, bloom:false},
+  {id:'custom', name:'Своя',    sub:'настроено вручную'},
 ];
-let quality = QUALITIES[matchMedia('(pointer:coarse)').matches ? 1 : 0];
-try { quality = QUALITIES.find(q => q.id === localStorage.getItem('f1p_quality')) || quality; } catch(e){}
+let quality = {...QUALITIES[matchMedia('(pointer:coarse)').matches ? 1 : 0]};
+try {
+  const id = localStorage.getItem('f1p_quality'), own = JSON.parse(localStorage.getItem('f1p_custom'));
+  if (id === 'custom' && own) quality = {...QUALITIES[1], ...own, id: 'custom'};
+  else quality = {...(QUALITIES.find(q => q.id === id && q.id !== 'custom') || quality)};
+} catch(e){}
 
 // 3D-модель болида: «F1 2022 Monopost», peterkissdesign, CGTrader, Royalty Free License (упрощена)
 let CAR_GLB = null, CAR_LOW = null, fullCarAsked = false;
@@ -138,7 +163,7 @@ const carLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPa
 const modelFailed = e => console.warn('модель болида не загрузилась', e);
 carLoader.load('car_low.glb?v=1', g => { CAR_LOW = g.scene; }, undefined, modelFailed);
 function loadFullCar(){                       // на низкой графике тяжёлую модель не качаем
-  if (fullCarAsked || quality.id === 'low') return;
+  if (fullCarAsked || quality.cars === 0) return;
   fullCarAsked = true;
   carLoader.load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); }, undefined, modelFailed);
 }
@@ -349,7 +374,7 @@ function tyreTex(comp){
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   return TYRE_TEX[comp.id] = tx;
 }
-function glbCar(t, compound, car, discMat, light = quality.id === 'low'){
+function glbCar(t, compound, car, discMat, light = quality.cars === 0){
   const root = carModel(light).clone(true);
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({color: t.p, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08}),
@@ -793,7 +818,7 @@ function renderTrack(T){
       return true;
     };
     let crown = new THREE.ConeGeometry(4, 14, 7); crown.translate(0, 11, 0);
-    if (quality.id === 'high'){                 // ярусная ель вместо одного конуса
+    if (quality.trees > 1.5){                    // ярусная ель вместо одного конуса
       crown = mergeGeometries([[4.6, 8, 7.5], [3.6, 7.5, 11.5], [2.4, 6.5, 15.5]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0)));
     }
     const trunk = new THREE.CylinderGeometry(0.4, 0.5, 5, 5); trunk.translate(0, 2.5, 0);
@@ -1079,7 +1104,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
   for (const s of [-1, 1]){
     const side = textPlane(t.name.toUpperCase(), .85, .12, hex(t.a)); side.position.set(s*.758, .58, .3); side.rotation.y = s*Math.PI/2; car.add(side);
   }
-  if (carModel(quality.id === 'low')){
+  if (carModel(quality.cars === 0)){
     // настоящая модель: оставляем только эффекты, всё остальное заменяем
     const keep = new Set([flame, rain]);
     for (const c of [...car.children]) if (!keep.has(c)) car.remove(c);
@@ -1203,7 +1228,7 @@ function startSound(){
     audio = {ctx, o1, o2, f, g};
   } catch(e){}
 }
-function toggleSound(){ muted = !muted; }
+function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
 
 // ======================= ФИЗИКА =======================
 const fmt = t => t == null ? '-:--.---' : `${Math.floor(t/60)}:${(t%60).toFixed(3).padStart(6, '0')}`;
@@ -1626,10 +1651,10 @@ function setupRace(){
     if (++slot === playerSlot) slot++;
     const g = gridPos(slot), group = new THREE.Group(), low = lowCar(e.t);
     let hi = null;
-    if (carModel(!quality.hiBots)){
+    if (carModel(quality.cars < 2)){
       hi = new THREE.Group();
       const disc = new THREE.MeshStandardMaterial({color: 0x2a2020});
-      const parts = glbCar(e.t, compound, hi, disc, !quality.hiBots), driver = addDriver(e.t, hi);
+      const parts = glbCar(e.t, compound, hi, disc, quality.cars < 2), driver = addDriver(e.t, hi);
       driver.userData.pose(0, parts.steer ? parts.steer.position : new THREE.Vector3(0, .61, -.61));
       hi.traverse(o => { o.castShadow = false; });
       hi.userData.wheels = parts.wheels; hi.visible = false; group.add(hi);
@@ -1975,14 +2000,60 @@ function applyQuality(){
   if (quality.bloom) setupBloom();
   layout();
 }
-function selectQuality(q){
-  if (q === quality) return;
-  quality = q;
-  try { localStorage.setItem('f1p_quality', q.id); } catch(e){}
-  applyQuality();
-  T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id;   // деревья, небо и фактура зависят от качества
+const prefs = {cam: 0, sens: 26, fps: false};
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('f1p_prefs'))); muted = localStorage.getItem('f1p_muted') === '1'; } catch(e){}
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
+let worldDirty = false;                       // деревья, небо и фактура видны только после пересборки трассы
+function setQuality(changes){
+  Object.assign(quality, changes);
+  store('f1p_quality', quality.id);
+  if (quality.id === 'custom') store('f1p_custom', JSON.stringify(quality));
+  worldDirty = true; applyQuality(); renderSettings();
 }
-cards($('quality'), QUALITIES, q => `<span>${q.name}<br><small>${q.sub}</small></span>`, selectQuality, QUALITIES.indexOf(quality));
+const onOff = [['Выкл', false], ['Вкл', true]];
+const GFX_ROWS = [
+  ['Чёткость', 'dpr', [['Обычная', 1], ['Выше', 1.5], ['Максимум', 2]]],
+  ['Тени', 'shadow', [['Нет', 0], ['Простые', 1024], ['Мягкие', 4096]]],
+  ['Модели болидов', 'cars', [['Лёгкие', 0], ['Свой подробный', 1], ['Все подробные', 2]]],
+  ['Деревья', 'trees', [['Мало', .35], ['Средне', 1], ['Много', 1.7]]],
+  ['Облака, горы, трава', 'fancy', onOff],
+  ['Свечение', 'bloom', onOff],
+];
+const GAME_ROWS = [
+  ['Звук', () => !muted, v => { muted = !v; store('f1p_muted', muted ? '1' : '0'); }, onOff],
+  ['Камера на старте', () => prefs.cam, v => prefs.cam = v, [['Сзади', 0], ['Кокпит', 1], ['Дальняя', 2], ['Крыло', 3]]],
+  ['Чувствительность наклона', () => prefs.sens, v => prefs.sens = v, [['Низкая', 36], ['Средняя', 26], ['Высокая', 17]]],
+  ['Счётчик кадров (FPS)', () => prefs.fps, v => prefs.fps = v, onOff],
+];
+function row(label, current, options, pick){
+  const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<span>${label}</span><div class="seg"></div>`;
+  for (const [text, value] of options){
+    const b = document.createElement('button'); b.textContent = text; b.className = value === current ? 'sel' : '';
+    b.onclick = () => pick(value); d.lastChild.appendChild(b);
+  }
+  return d;
+}
+function renderSettings(){
+  cards($('quality'), QUALITIES, q => `<span>${q.name}<br><small>${q.sub}</small></span>`,
+    q => setQuality(q.id === 'custom' ? {id: 'custom'} : {...q}), QUALITIES.findIndex(q => q.id === quality.id));
+  $('gfxRows').replaceChildren(...GFX_ROWS.map(([label, key, options]) =>
+    row(label, quality[key], options, v => setQuality({id: 'custom', [key]: v}))));
+  $('gameRows').replaceChildren(...GAME_ROWS.map(([label, get, set, options]) =>
+    row(label, get(), options, v => { set(v); store('f1p_prefs', JSON.stringify(prefs)); renderSettings(); })));
+}
+$('openSet').onclick = () => { renderSettings(); $('settings').style.display = 'flex'; };
+$('closeSet').onclick = () => {
+  $('settings').style.display = 'none';
+  if (worldDirty){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; worldDirty = false; }
+};
+let fpsCount = 0, fpsSince = performance.now();
+function showFps(now){
+  fpsCount++;
+  if (now - fpsSince < 500) return;
+  $('fps').style.display = prefs.fps ? 'block' : 'none';
+  $('fps').textContent = Math.round(fpsCount * 1000 / (now - fpsSince)) + ' FPS';
+  fpsCount = 0; fpsSince = now;
+}
 cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></span>`, w => weatherMode = w, 0);
 cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => trackDef = d, 0);
 let menuTyre = COMPOUNDS[1];
@@ -2002,6 +2073,7 @@ $('go').onclick = () => {
   if (car){ scene.remove(car); freeObject(car); }
   car = buildCar(team, compound); scene.add(car);
   placeAt((T.N - 12) % T.N, -3);
+  st.cam = prefs.cam;
   releaseAll();
   Object.assign(st, {steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
@@ -2072,7 +2144,7 @@ function onOrient(beta, gamma){
 const tiltSteer = () => {
   if (!tilt.on || !tilt.seen) return 0;
   const d = tilt.raw - tilt.zero;
-  return Math.abs(d) < 2 ? 0 : THREE.MathUtils.clamp((d - Math.sign(d)*2) / 26, -1, 1);
+  return Math.abs(d) < 2 ? 0 : THREE.MathUtils.clamp((d - Math.sign(d)*2) / prefs.sens, -1, 1);
 };
 const zeroTilt = () => { tilt.zero = tilt.raw; flash('Руль выровнен'); };
 async function startTilt(){
@@ -2161,6 +2233,7 @@ function frame(now){
     if (audio) audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05);
   }
   if (quality.bloom && composer) composer.render(); else renderer.render(scene, camera);
+  showFps(now);
   requestAnimationFrame(frame);
 }
 window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
