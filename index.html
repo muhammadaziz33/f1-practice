@@ -73,10 +73,10 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 let CAR_GLB = null;
 {
   const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
-  new GLTFLoader().setDRACOLoader(draco).load('car.glb?v=2', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); },
+  new GLTFLoader().setDRACOLoader(draco).load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); },
     undefined, e => console.warn('car.glb не загрузилась, используем простой болид', e));
 }
-function glbCar(t, compound, car){
+function glbCar(t, compound, car, discMat){
   const root = CAR_GLB.clone(true);
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({color: t.p, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08}),
@@ -84,18 +84,19 @@ function glbCar(t, compound, car){
     tyre: new THREE.MeshStandardMaterial({color: 0x121212, roughness: .9}),
     rim: new THREE.MeshStandardMaterial({color: 0x26262a, roughness: .3, metalness: .85}),
     metal: new THREE.MeshStandardMaterial({color: 0xb8b8bc, roughness: .2, metalness: 1}),
+    disc: discMat,
   };
   root.traverse(o => { if (o.isMesh){ o.castShadow = true; const n = (o.material.name || '').replace(/\.\d+$/, ''); o.material = mats[n] || mats.carbon; } });
   // разворот: в модели нос смотрит в +Z, в игре — в -Z
   root.rotation.y = Math.PI; root.updateMatrixWorld(true);
   const W = [];
-  root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft'}); });
+  root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
   const fronts = W.filter(w => w.front).map(w => w.o.getWorldPosition(new THREE.Vector3()));
   const fz = fronts.reduce((a, v) => a + v.z, 0) / (fronts.length || 1), fy = fronts.reduce((a, v) => a + v.y, 0) / (fronts.length || 1);
   const fx = fronts.reduce((a, v) => a + v.x, 0) / (fronts.length || 1);
   const holder = new THREE.Group(); holder.add(root); holder.position.set(-fx, 0.36 - fy, -1.62 - fz);
   car.add(holder); car.updateMatrixWorld(true);
-  const wheels = W.map(({o, front}) => {
+  const wheels = W.map(({o, front, key}) => {
     const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
     o.getWorldPosition(g.position); car.worldToLocal(g.position);
     car.add(g); spin.attach(o);
@@ -104,9 +105,20 @@ function glbCar(t, compound, car){
       const ring = new THREE.Mesh(new THREE.RingGeometry(.262, .285, 40), new THREE.MeshBasicMaterial({color: compound.color}));
       ring.position.x = k*(half + .004); ring.rotation.y = k*Math.PI/2; spin.add(ring);
     }
-    return {g, spin, front};
+    return {g, spin, front, key};
   });
-  return wheels;
+  // тормоза поворачиваются вместе с колесом, но не крутятся
+  const brakes = [];
+  root.traverse(o => { const m = /^brake\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) brakes.push({o, key: m[1] + m[2]}); });
+  for (const b of brakes){ const w = wheels.find(w => w.key === b.key); if (w) w.g.attach(b.o); }
+  // руль
+  let steer = null; const sw = root.getObjectByName('steer');
+  if (sw){
+    car.updateMatrixWorld(true);
+    steer = new THREE.Group(); sw.getWorldPosition(steer.position); car.worldToLocal(steer.position);
+    car.add(steer); steer.attach(sw);
+  }
+  return {wheels, steer};
 }
 
 // ======================= ДАННЫЕ =======================
@@ -657,8 +669,8 @@ function buildCar(t, compound = COMPOUNDS[1]){
     // настоящая модель: оставляем только эффекты, всё остальное заменяем
     const keep = new Set([flame, rain]);
     for (const c of [...car.children]) if (!keep.has(c)) car.remove(c);
-    const glbWheels = glbCar(t, compound, car);
-    car.userData = {wheels: glbWheels, flap: new THREE.Object3D(), rain, flame, discMat};
+    const glb = glbCar(t, compound, car, discMat);
+    car.userData = {wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   car.userData = {wheels, flap, rain, flame, discMat};
@@ -758,7 +770,7 @@ function step(dt){
 
   const drsZone = inDRS(T, st.idx);
   if (!drsZone || brk) st.drs = false;
-  const surf = st.surface, rolling = surf === 'gravel' ? 14 : surf === 'grass' ? 4 : 0;
+  const surf = st.surface, rolling = surf === 'gravel' ? Math.min(9, 1.5 + Math.abs(v) * 0.25) : surf === 'grass' ? Math.min(4, 0.5 + Math.abs(v) * 0.12) : 0;
   const drag = PHYS.drag * (st.drs ? PHYS.drsDrag : 1) * v * Math.abs(v);
   let acc = -drag - Math.sign(v) * (rolling + 0.4);
   if (gas && v >= -0.5) acc += Math.min(PHYS.traction, PHYS.engine / (Math.max(v, 0) + 20)) * (surf === 'asphalt' ? 1 : 0.6);
@@ -839,11 +851,13 @@ function step(dt){
 
   // визуал
   car.position.copy(st.pos);
-  car.rotation.set(pitch - (acc / 400), st.yaw, -st.steer * Math.min(av / 90, 1) * 0.02, 'YXZ');
+  st.dive = (st.dive || 0) + (THREE.MathUtils.clamp(acc / 2500, -0.012, 0.006) - (st.dive || 0)) * Math.min(1, dt * 8);
+  car.rotation.set(pitch + st.dive, st.yaw, -st.steer * Math.min(av / 90, 1) * 0.02, 'YXZ');
   for (const w of car.userData.wheels){
     w.spin.rotation.x -= st.speed * dt / 0.36;
     if (w.front) w.g.rotation.y = -st.steer * 0.3;
   }
+  if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * 1.8;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
