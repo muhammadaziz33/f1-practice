@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1743';
+const BUILD = '1223-1757';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,8 +121,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1743</div>
+  <div class="credit">Версия 1223-1757</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
+  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)</div>
 </div>
 
 <div id="settings">
@@ -171,6 +172,9 @@ function loadFullCar(){                       // на низкой график�
   carLoader.load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); }, undefined, modelFailed);
 }
 loadFullCar();
+// прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен, убраны чужие надписи)
+let LMP_GLB = null;
+carLoader.load('lmp.glb?v=2', g => { LMP_GLB = g.scene; window.F1 && (window.F1.lmp = true); }, undefined, modelFailed);
 const carModel = light => (light ? CAR_LOW || CAR_GLB : CAR_GLB || CAR_LOW);
 // Цветовые схемы команд в координатах машины: z<0 — нос, y — высота. P, S, A — цвета команды.
 const SCHEMES = {
@@ -1014,6 +1018,54 @@ function lmpCabin(t){
 }
 
 // Прототип LMP1: закрытый кокпит, крылья над колёсами, киль и широкое заднее крыло
+function glbLmp(t, compound, car){
+  const gloss = {roughness: .45, metalness: .15, clearcoat: .4, clearcoatRoughness: .25};
+  const paint = c => new THREE.MeshPhysicalMaterial({color: c, side: THREE.DoubleSide, ...gloss});
+  const flat = (color, roughness, metalness) => new THREE.MeshStandardMaterial({color, roughness, metalness, side: THREE.DoubleSide});
+  const mats = {
+    paint: paint(new THREE.Color(t.p).multiplyScalar(.82)), second: paint(t.s), accent: paint(t.a),
+    carbon: flat(0x17171a, .45, .35), tyre: flat(0x121212, .9, 0), rim: flat(0x3a3a40, .3, .85),
+    glass: new THREE.MeshPhysicalMaterial({color: 0x0b1420, roughness: .04, metalness: .9, clearcoat: 1, side: THREE.DoubleSide}),
+    light: new THREE.MeshBasicMaterial({color: 0xfff6d8}),
+  };
+  const root = LMP_GLB.clone(true);
+  root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.material = mats[(o.material.name || '').replace(/\.\d+$/, '')] || mats.carbon; } });
+  car.add(root); car.updateMatrixWorld(true);
+  const W = [];
+  root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
+  const wheels = W.map(({o, front, key}) => {
+    const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+    o.getWorldPosition(g.position); car.worldToLocal(g.position); car.add(g); car.updateMatrixWorld(true); spin.attach(o);
+    for (const k of [-1, 1]){
+      const ring = new THREE.Mesh(new THREE.RingGeometry(.25, .33, 48), new THREE.MeshBasicMaterial({map: tyreTex(compound), transparent: true, depthWrite: false, color: 0xdddddd}));
+      ring.position.x = k*.208; ring.rotation.y = k*Math.PI/2; spin.add(ring);
+    }
+    return {g, spin, front, key};
+  });
+  // номера, название и придуманные спонсоры на местах прежних надписей
+  const label = (text, w, h, x, y, z, ry, rx = 0, bg, fg = '#ffffff') => {
+    const m = textPlane(text, w, h, fg, bg); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); car.add(m); };
+  // номер на носу лежит по поверхности и закрывает вырез от прежней цифры
+  {
+    const body = root.getObjectByName('body'), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    const height = (x, z) => { ray.set(new THREE.Vector3(x, 3, z), down); return ray.intersectObject(body, true)[0]?.point.y ?? .4; };
+    const g = new THREE.PlaneGeometry(.44, .62, 4, 14), pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++){
+      const x = pos.getX(i), z = -1.9 - pos.getY(i), l = height(-.23, z), r = height(.23, z);
+      pos.setXYZ(i, x, THREE.MathUtils.lerp(l, r, (x + .22) / .44) + .022, z);
+    }
+    g.computeVertexNormals();
+    const plate = textPlane(String(t.num), .44, .62, '#ffffff', hex(t.s));
+    plate.geometry.dispose(); plate.geometry = g; car.add(plate);
+  }
+  for (const k of [-1, 1]){
+    label(String(t.num), .36, .34, k*.975, .39, -.77, k*Math.PI/2, 0, hex(t.s));
+    label(t.name.toUpperCase(), .95, .15, k*.04, .95, .75, k*Math.PI/2, 0, undefined, '#' + (new THREE.Color(t.p).getHSL({}).l > .5 ? '141414' : 'ffffff'));
+    label('KOMETA', .7, .12, k*.9, .4, .2, k*Math.PI/2);
+  }
+  return {wheels, canopy: root.getObjectByName('canopy'), splitter: root.getObjectByName('splitter')};
+}
+
 function buildLmp(t, compound, car, discMat){
   const P = new THREE.Color(t.p).multiplyScalar(.82), S2 = new THREE.Color(t.s), A = new THREE.Color(t.a);
   const gloss = {roughness: .45, metalness: .15, clearcoat: .4, clearcoatRoughness: .25};
@@ -1027,6 +1079,9 @@ function buildLmp(t, compound, car, discMat){
   const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
   const shape = (list, color, x = 0, parent = car) => { const m = loft(list.map(([z, w, h, y, n = 3]) => ({z, w, h, y, n})), color, paint, 20, 4); m.position.x = x; parent.add(m); return m; };
 
+  let canopy, splitter, wheels;
+  if (LMP_GLB) ({wheels, canopy, splitter} = glbLmp(t, compound, car));
+  else {
   // боковой профиль с вырезом под колесо, выдавленный по ширине со скруглёнными краями
   const pod = (draw, width, x) => {
     const sh = new THREE.Shape(); draw(sh);
@@ -1062,7 +1117,7 @@ function buildLmp(t, compound, car, discMat){
   // низкие понтоны
   shape([[-.8,1.5,.22,.27,5], [-.4,1.88,.32,.3,6], [.9,1.9,.32,.3,6], [1.35,1.5,.26,.28,5]], flat);
   // фонарь кабины и крыша: прячутся в виде из кокпита
-  const canopy = new THREE.Group(); car.add(canopy);
+  canopy = new THREE.Group(); car.add(canopy);
   const window_ = loft([[-1.05,.16,.04,.71], [-.62,.56,.3,.82], [-.12,.68,.42,.89]].map(([z,w,h,y]) => ({z,w,h,y,n:2.3})), () => new THREE.Color(1,1,1), glass, 24, 6);
   window_.geometry.deleteAttribute('color'); canopy.add(window_);
   shape([[-.15,.7,.43,.895,2.3], [.45,.62,.42,.9,2.3], [1.1,.4,.3,.8,2.2], [1.9,.14,.14,.68,2.2]], body, 0, canopy);
@@ -1070,7 +1125,7 @@ function buildLmp(t, compound, car, discMat){
   // длинный киль до заднего крыла
   car.add(plate([[.45, 1.04], [1.2, 1.17], [2.62, 1.22], [2.78, .56], [.9, .7]], .024, second));
   // сплиттер (отваливается при поломке), днище и диффузор
-  const splitter = new THREE.Group(); car.add(splitter);
+  splitter = new THREE.Group(); car.add(splitter);
   box(1.98, .03, .5, carbon, 0, .1, -2.45, splitter);
   box(.62, .025, .2, carbon, 0, .17, -2.6, splitter);
   for (const k of [-1, 1]){ box(.03, .14, .42, second, k*.99, .17, -2.42, splitter); box(.02, .12, .24, carbon, k*.3, .18, -2.52, splitter); }
@@ -1097,7 +1152,7 @@ function buildLmp(t, compound, car, discMat){
   }
   // колёса
   const tyreMat = new THREE.MeshStandardMaterial({color: 0x121212, roughness: .9}), rimMat = new THREE.MeshStandardMaterial({color: 0x3a3a40, roughness: .3, metalness: .85});
-  const wheels = [];
+  wheels = [];
   for (const [x, z, w, front] of [[-.8,-1.62,.34,true], [.8,-1.62,.34,true], [-.78,2.0,.42,false], [.78,2.0,.42,false]]){
     const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin); g.position.set(x, .36, z); car.add(g);
     mesh(new THREE.CylinderGeometry(.358, .358, w, 30), tyreMat, 0, 0, 0, spin).rotation.z = Math.PI/2;
@@ -1109,6 +1164,7 @@ function buildLmp(t, compound, car, discMat){
       for (let n = 0; n < 5; n++) mesh(new THREE.BoxGeometry(.012, .4, .04), carbon, k*(w/2 + .008), 0, 0, spin).rotation.x = n*Math.PI/5;
     }
     wheels.push({g, spin, front, key: (front ? 'Ft' : 'Bk') + (x < 0 ? 'L' : 'R')});
+  }
   }
   // руль: фигурный, с хватами; дисплей и кнопки те же, что на руле формулы
   const steer = new THREE.Group(); steer.position.set(0, .87, -.5); car.add(steer);
