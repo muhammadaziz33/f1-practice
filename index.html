@@ -76,6 +76,51 @@ let CAR_GLB = null;
   new GLTFLoader().setDRACOLoader(draco).load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); },
     undefined, e => console.warn('car.glb не загрузилась, используем простой болид', e));
 }
+// Цветовые схемы команд в координатах машины: z<0 — нос, y — высота. P, S, A — цвета команды.
+const SCHEMES = {
+  'Ferrari':      'c = P; if (y < .30) c = S; if (stripe(y, .30, .335) && z > -1.2) c = A; if (z < -3.0) c = A;',
+  'Red Bull':     'c = P; if (z < -2.55) c = S; if (z < -2.95) c = A; if (stripe(y - z*.22, .22, .36) && ax > .3) c = S; if (stripe(y - z*.22, .36, .40) && ax > .3) c = A;',
+  'McLaren':      'c = P; if (z - y*.9 > .15) c = S; if (stripe(z - y*.9, .05, .15)) c = A;',
+  'Mercedes':     'c = mix(P, S, smoothstep(-.4, 1.1, z + (.5 - y))); if (stripe(y + z*.06, .34, .375) && ax > .25) c = A;',
+  'Aston Martin': 'c = P; if (stripe(y - z*.04, .38, .41) && z > -2.6) c = S; if (z < -3.0) c = S;',
+  'Alpine':       'c = P; if (z + y*.7 > 1.55) c = S; if (stripe(z + y*.7, 1.43, 1.55)) c = A; if (z < -3.0) c = S;',
+  'Williams':     'c = P; if (stripe(y - z*.12, .42, .49) && ax > .25) c = S; if (stripe(y - z*.12, .50, .52) && ax > .25) c = A; if (z < -3.0) c = S;',
+  'Racing Bulls': 'c = P; if (y < .38 - z*.05) c = S; if (stripe(y + z*.05, .38, .42)) c = A; if (z < -3.0) c = S;',
+  'Haas':         'c = P; if (y < .34 || z > 1.5) c = S; if (stripe(z - y*.6, .95, 1.12)) c = A; if (z < -3.0) c = A;',
+  'Sauber':       'c = P; if (stripe(z + y*1.4, .2, 1.0)) c = S; if (z < -2.7) c = S;',
+};
+function liveryMat(t, mesh, car){
+  const m = new THREE.MeshPhysicalMaterial({color: 0xffffff, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08});
+  const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert().multiply(mesh.matrixWorld);
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, {uP: {value: new THREE.Color(t.p)}, uS: {value: new THREE.Color(t.s)}, uA: {value: new THREE.Color(t.a)}, uToCar: {value: toCar}});
+    sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform vec3 uP, uS, uA;\nvarying vec3 vCar;\nbool stripe(float v, float a, float b){ return v > a && v < b; }\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float y = vCar.y, z = vCar.z, ax = abs(vCar.x); vec3 P = uP, S = uS, A = uA; vec3 c = P; ' + (SCHEMES[t.name] || '') + ' diffuseColor.rgb *= c; }');
+  };
+  m.customProgramCacheKey = () => 'livery-' + t.name;
+  return m;
+}
+// номер пилота: ищем лучом поверхность кузова и кладём табличку по её наклону
+function addNumbers(t, car, paintMeshes){
+  car.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), fg = '#ffffff';
+  const light = new THREE.Color(t.p).getHSL({}).l > .6;
+  const put = (from, dir, up, w, h) => {
+    ray.set(from, dir);
+    const hit = ray.intersectObjects(paintMeshes, false)[0]; if (!hit) return;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    if (n.dot(dir) > 0) n.negate();
+    const d = textPlane(String(t.num), w, h, light ? '#111111' : fg);
+    const y = up.clone().addScaledVector(n, -up.dot(n)).normalize(), x = new THREE.Vector3().crossVectors(y, n);
+    d.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
+    d.position.copy(hit.point).addScaledVector(n, .012);
+    d.material.polygonOffset = true; d.material.polygonOffsetFactor = -4;
+    car.add(d);
+  };
+  put(new THREE.Vector3(0, 3, -2.25), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, -1), .26, .2);
+  for (const s of [-1, 1]) put(new THREE.Vector3(s*3, .84, 1.15), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .34, .2);
+}
 function glbCar(t, compound, car, discMat){
   const root = CAR_GLB.clone(true);
   const mats = {
@@ -107,6 +152,11 @@ function glbCar(t, compound, car, discMat){
     }
     return {g, spin, front, key};
   });
+  car.updateMatrixWorld(true);
+  const painted = [];
+  root.traverse(o => { if (o.isMesh && o.material === mats.paint) painted.push(o); });
+  for (const o of painted) o.material = liveryMat(t, o, car);
+  addNumbers(t, car, painted);
   // тормоза поворачиваются вместе с колесом, но не крутятся
   const brakes = [];
   root.traverse(o => { const m = /^brake\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) brakes.push({o, key: m[1] + m[2]}); });
