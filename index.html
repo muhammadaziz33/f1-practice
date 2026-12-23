@@ -76,7 +76,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1559';
+const BUILD = '1223-1602';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -100,7 +100,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1559</div>
+  <div class="credit">Версия 1223-1602</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -1030,7 +1030,7 @@ const orbit = {az: 0.8, el: 0.3, dist: 7};
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p || !st.running) return;
     const before = pts.size === 2 ? spread() : 0; let dx = e.clientX - p.x, dy = e.clientY - p.y;
-    if (rotated) [dx, dy] = [dy, -dx];
+    if (rotated === 90) [dx, dy] = [dy, -dx]; else if (rotated === -90) [dx, dy] = [-dy, dx];
     p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (moved < 8) return;                                   // случайное касание не переключает камеру
     st.cam = 4;
@@ -1814,26 +1814,38 @@ const tg = window.Telegram && window.Telegram.WebApp;
 if (tg){ tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
 
 // ======================= ГОРИЗОНТАЛЬНЫЙ ЭКРАН =======================
-let forceWide = false, rotated = false;
-try { forceWide = localStorage.getItem('f1p_wide') === '1'; } catch(e){}
+// auto — как повернул телефон; tall — всегда книжный (удобно лёжа); wide — всегда горизонтальный
+const SCREENS = {auto: '⤾ Экран: авто', tall: '⤾ Экран: всегда книжный', wide: '⤾ Экран: всегда горизонтальный'};
+let screenMode = 'auto', rotated = 0;
+try { const m = localStorage.getItem('f1p_screen'); if (SCREENS[m]) screenMode = m; } catch(e){}
 function layout(){
-  rotated = forceWide && innerHeight > innerWidth;          // телефон стоит вертикально — поворачиваем картинку сами
+  const landscape = innerWidth > innerHeight, touchy = matchMedia('(pointer:coarse)').matches;
+  // если телефон стоит не так, как выбрано, поворачиваем картинку сами
+  rotated = !touchy ? 0 : screenMode === 'wide' && !landscape ? 90 : screenMode === 'tall' && landscape ? -90 : 0;
   const w = rotated ? innerHeight : innerWidth, h = rotated ? innerWidth : innerHeight, b = document.body;
   Object.assign(b.style, rotated
-    ? {position: 'fixed', left: '0', top: '0', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: `translateX(${innerWidth}px) rotate(90deg)`}
+    ? {position: 'fixed', left: '0', top: '0', width: w + 'px', height: h + 'px', transformOrigin: '0 0',
+       transform: rotated === 90 ? `translateX(${innerWidth}px) rotate(90deg)` : `translateY(${innerHeight}px) rotate(-90deg)`}
     : {position: '', left: '', top: '', width: '', height: '', transformOrigin: '', transform: ''});
   b.classList.toggle('wide', w > h);
-  b.classList.toggle('touchui', matchMedia('(pointer:coarse)').matches);
+  b.classList.toggle('touchui', touchy);
   camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
-  $('rot').textContent = forceWide ? '⤾ Вертикальный экран' : '⤾ Горизонтальный экран';
+  $('rot').textContent = SCREENS[screenMode];
+  // свежий Telegram умеет сам запрещать поворот
+  try {
+    if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')){
+      if (screenMode === 'tall' && !landscape) tg.lockOrientation();
+      else tg.unlockOrientation();
+    }
+  } catch(e){}
 }
 function goFullscreen(){
   try { if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && matchMedia('(pointer:coarse)').matches) tg.requestFullscreen(); } catch(e){}
 }
 $('rot').onclick = () => {
-  forceWide = !forceWide;
-  try { localStorage.setItem('f1p_wide', forceWide ? '1' : '0'); } catch(e){}
-  if (forceWide) goFullscreen();
+  screenMode = {auto: 'tall', tall: 'wide', wide: 'auto'}[screenMode];
+  try { localStorage.setItem('f1p_screen', screenMode); } catch(e){}
+  if (screenMode === 'wide') goFullscreen();
   layout();
 };
 addEventListener('resize', layout);
