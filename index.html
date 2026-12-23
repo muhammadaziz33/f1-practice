@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1814';
+const BUILD = '1223-1821';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1814</div>
+  <div class="credit">Версия 1223-1821</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -293,17 +293,18 @@ function addDriver(t, car){
   // ноги: полулёжа, как в настоящем болиде — бёдра, колени вверх, ботинки на педалях в носу
   const legs = [];
   for (const k of [-1, 1]){
-    const hip = new THREE.Vector3(k*.1, .50, .05), knee = new THREE.Vector3(k*.11, .52, -.5), foot = new THREE.Vector3(k*.09, .36, -1.05);
-    const thigh = bone(.08, sleeve), shin = bone(.06, sleeve);
+    const hip = new THREE.Vector3(k*.1, isLmp ? .56 : .50, .05), knee = new THREE.Vector3(k*.11, isLmp ? .66 : .52, -.5), foot = new THREE.Vector3(k*.09, isLmp ? .52 : .36, isLmp ? -.98 : -1.05);
+    if (isLmp){ knee.set(k*.17, .6, -.5); foot.x = k*.1; }
+    const thigh = bone(isLmp ? .055 : .08, sleeve), shin = bone(isLmp ? .04 : .06, sleeve);
     between(thigh, hip, knee); between(shin, knee, foot);
-    const cap = part(new THREE.SphereGeometry(.068, 10, 8), sleeve, knee.x, knee.y, knee.z);
+    const cap = part(new THREE.SphereGeometry(isLmp ? .046 : .068, 10, 8), sleeve, knee.x, knee.y, knee.z);
     const shoe = part(new THREE.BoxGeometry(.11, .1, .2), glove, foot.x, foot.y, foot.z - .06);
     legs.push(thigh, shin, cap, shoe);
   }
   car.add(d);
   // из кокпита видны только предплечья и кисти, чтобы шлем и плечи не закрывали обзор
   const near = new Set([...arms.flatMap(a => [a.fore, a.hand, a.elbow, a.thumb]), ...legs]);
-  const view = cockpit => { for (const m of d.children) m.visible = !cockpit || near.has(m); };
+  const view = cockpit => { for (const m of d.children) m.visible = !cockpit || (isLmp ? m !== hm : near.has(m)); };
   d.userData = {pose, view};
   return d;
 }
@@ -1010,9 +1011,12 @@ function lmpCabin(t){
   const box = (w, h, d, mat, x, y, z, rx, ry, rz) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
   const tube = (pts, r, mat, closed = false) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), closed, 'catmullrom', .15), 64, r, 8, closed), mat);
   // силуэт по точкам: вид спереди (x, y)
+  const shell_ = new THREE.Group(); shell_.name = 'shell'; shell_.visible = false;
+  const wrap = from => { for (const m of g.children.slice(from)) shell_.add(m); };
   const outline = (pts, path = new THREE.Shape()) => { pts.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath(); return path; };
 
   // рама лобового окна: одна деталь, без щелей между стойками и крышей
+  let from = g.children.length;
   const glass = [[-.66, .815], [-.62, .97], [-.45, 1.21], [-.3, 1.3], [0, 1.325], [.3, 1.3], [.45, 1.21], [.62, .97], [.66, .815]];
   const frame = outline([[-1.3, .815], [-1.3, 2], [1.3, 2], [1.3, .815], ...glass.slice().reverse()]);
   add(new THREE.ShapeGeometry(frame), shell, 0, 0, -.95);
@@ -1023,23 +1027,31 @@ function lmpCabin(t){
   add(new THREE.ExtrudeGeometry(cowl, {depth: .16, bevelEnabled: true, bevelSize: .008, bevelThickness: .012, bevelSegments: 2}), soft, 0, 0, -.95);
   tube([[-.34, .832, -.775], [-.2, .866, -.775], [0, .874, -.775], [.2, .866, -.775], [.34, .832, -.775]], .006, accent);
   [0x2ecc40, 0x2ecc40, 0xffd400, 0xffd400, 0xff3030].forEach((c, i) => add(new THREE.SphereGeometry(.007, 8, 6), new THREE.MeshBasicMaterial({color: c}), -.3 + i*.022, .822, -.772));
-  // пол, борта и пороги
-  box(1.04, .02, 1.5, carbon, 0, .66, -.15);
+  wrap(from);
+  // пол, борта, ниша для ног и педали
+  box(1.04, .02, 1.7, carbon, 0, .44, -.25);
+  box(1.04, .4, .02, soft, 0, .62, -1.1);
   for (const k of [-1, 1]){
-    box(.03, .24, 1.5, carbon, k*.53, .76, -.15);
+    from = g.children.length;
+    box(.03, .44, 1.7, carbon, k*.53, .66, -.25);
     tube([[k*.53, .89, -.93], [k*.52, .9, -.4], [k*.52, .9, .5]], .034, soft);       // мягкий борт
-    tube([[k*.62, .97, -.94], [k*.56, 1.17, -.55], [k*.46, 1.3, -.1], [k*.46, 1.3, .45]], .03, carbon);   // дуга безопасности
+    wrap(from);
+    box(.07, .12, .02, metal, k*.09, .53, -1.075, -.25);                             // педали
   }
-  // крыша и монитор заднего вида
+  box(.1, .012, .9, accent, 0, .456, -.55);
+  // дуги, крыша и монитор заднего вида
+  from = g.children.length;
+  for (const k of [-1, 1]) tube([[k*.62, .97, -.94], [k*.56, 1.17, -.55], [k*.46, 1.3, -.1], [k*.46, 1.3, .45]], .03, carbon);
   add(new THREE.PlaneGeometry(1.1, 1.0), shell, 0, 1.39, -.25, Math.PI/2);
   tube([[-.45, 1.33, -.45], [0, 1.355, -.48], [.45, 1.33, -.45]], .022, carbon);
   box(.25, .08, .02, soft, 0, 1.262, -.6);
   add(new THREE.PlaneGeometry(.225, .058), new THREE.MeshBasicMaterial({color: 0x23364a}), 0, 1.262, -.588);
   box(.2, .003, .004, metal, 0, 1.258, -.586);
+  wrap(from); g.add(shell_);
   // боковые панели с тумблерами и крутилками
   const panels = [[-1, ['IGN', 'FUEL', 'LIGHT', 'RAIN', 'WIPE', 'FAN']], [1, ['MAP', 'TC', 'ABS', 'MIX', 'BB', 'FCY']]];
   for (const [k, labels] of panels){
-    const panel = new THREE.Group(); panel.position.set(k*.34, .8, -.55); panel.rotation.set(.5, -k*.35, 0); g.add(panel);
+    const panel = new THREE.Group(); panel.position.set(k*.29, .8, -.55); panel.rotation.set(.5, -k*.35, 0); g.add(panel);
     const put = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; panel.add(m); };
     put(new THREE.BoxGeometry(.2, .014, .25), carbon, 0, -.01, 0);
     put(new THREE.PlaneGeometry(.18, .225), switchPlate(labels, hex(t.a)), 0, 0, 0, -Math.PI/2);
@@ -1050,9 +1062,9 @@ function lmpCabin(t){
     }
   }
   // красный выключатель массы и огнетушитель
-  add(new THREE.CylinderGeometry(.022, .022, .03, 16), M(0xd01818, .35), -.44, .9, -.76, .5);
-  add(new THREE.CylinderGeometry(.045, .045, .3, 16), M(0xc01515, .25, .5), .44, .72, -.5, Math.PI/2);
-  add(new THREE.CylinderGeometry(.018, .018, .05, 10), metal, .44, .72, -.68, Math.PI/2);
+  add(new THREE.CylinderGeometry(.022, .022, .03, 16), M(0xd01818, .35), -.34, .88, -.76, .5);
+  add(new THREE.CylinderGeometry(.045, .045, .3, 16), M(0xc01515, .25, .5), .34, .6, -.5, Math.PI/2);
+  add(new THREE.CylinderGeometry(.018, .018, .05, 10), metal, .34, .6, -.68, Math.PI/2);
   if (!CAB_GLB) tube([[0, .775, -.8], [0, .84, -.64], [0, .87, -.53]], .022, soft);   // рулевая колонка
   return g;
 }
@@ -1061,12 +1073,13 @@ function lmpCabin(t){
 function dressModelCockpit(t, steer, cabin){
   const M = (color, roughness = .6, metalness = .15) => new THREE.MeshStandardMaterial({color, roughness, metalness, side: THREE.DoubleSide});
   const mats = {'steering.001': M(0x1a1b20, .5, .4), screen: M(0x05070a, .2, .5), button_1: M(0xd32222, .4), button_2: M(0xf2c500, .4),
-    button_3: M(0x2b6de0, .4), button_4: M(0x2ecc40, .4), seat: M(0x22242b, .95, 0), 'seat.001': M(0x17181c, .9, 0),
+    button_3: M(0x2b6de0, .4), button_4: M(0x2ecc40, .4), seat: M(0x3a3e49, .9, 0), 'seat.001': M(0x17181c, .9, 0),
     body_panel: M(t.a, .7, 0), 'shocks_2.001': M(t.a, .7, 0), engine_2: M(0xb9bcc2, .3, .9), other: M(0x55575e, .35, .8)};
   const root = CAB_GLB.clone(true);
   root.traverse(o => { if (o.isMesh) o.material = mats[o.material.name] || mats.other; });
   steer.clear(); steer.add(root.getObjectByName('wheel'));
-  cabin.add(root.getObjectByName('column'), root.getObjectByName('seat'));
+  const seat = root.getObjectByName('seat'); seat.position.y -= .2;
+  cabin.add(root.getObjectByName('column'), seat);
 }
 
 // Прототип LMP1: закрытый кокпит, крылья над колёсами, киль и широкое заднее крыло
@@ -1083,6 +1096,10 @@ function glbLmp(t, compound, car){
   const root = LMP_GLB.clone(true);
   root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.material = mats[(o.material.name || '').replace(/\.\d+$/, '')] || mats.carbon; } });
   car.add(root); car.updateMatrixWorld(true);
+  // стекло фонаря прозрачное: снаружи видно пилота и салон
+  const clear = new THREE.MeshPhysicalMaterial({color: 0xbfe0f5, roughness: .08, metalness: 0, clearcoat: .6, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide});
+  root.getObjectByName('canopy')?.traverse(o => { if (o.isMesh && (o.material === mats.glass || o.material === mats.carbon)){   // тёмные панели крыши тоже стеклянные
+    o.material = clear; o.castShadow = false; o.renderOrder = 2; } });
   const W = [];
   root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
   const wheels = W.map(({o, front, key}) => {
@@ -1231,7 +1248,7 @@ function buildLmp(t, compound, car, discMat){
     box(.035, .018, .03, second, k*.12, .072, 0, steer); box(.035, .018, .03, second, k*.12, -.07, 0, steer);
   }
   for (let i = 0; i < 9; i++) box(.011, .009, .006, new THREE.MeshBasicMaterial({color: i < 4 ? 0x2ecc40 : i < 7 ? 0xffd400 : 0xff3030}), -.056 + i*.014, .071, .028, steer);
-  const cabin = lmpCabin(t); cabin.visible = false; car.add(cabin);
+  const cabin = lmpCabin(t); car.add(cabin);
   if (CAB_GLB){ dressModelCockpit(t, steer, cabin); dressWheel(steer, MODEL_WHEEL); }
   else dressWheel(steer);
   return {wheels, steer, canopy, splitter, cabin};
@@ -1669,7 +1686,7 @@ function step(dt){
   updateWheel();
   if (car.userData.broken) car.userData.broken.value = st.dmg.wing > .85 ? 2 : st.dmg.wing > .5 ? 1 : 0;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
-  if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.visible = st.cam === 1; car.userData.splitter.visible = st.dmg.wing <= .85; }
+  if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.getObjectByName('shell').visible = st.cam === 1; car.userData.splitter.visible = st.dmg.wing <= .85; }
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
   car.userData.discMat.emissiveIntensity = st.brakeHeat * 2.5;
