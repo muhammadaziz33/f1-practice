@@ -51,7 +51,7 @@
 <div class="touch" id="tr"><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
 <div id="menu">
   <h1>F1 Practice</h1>
-  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, C — камера (сзади, кокпит, дальняя, переднее крыло), R — вернуться на трассу, M — звук, Esc — меню.</p>
+  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, M — звук, Esc — меню.</p>
   <h2>Трасса</h2>
   <div class="grid" id="tracks"></div>
   <h2>Шины</h2>
@@ -800,7 +800,7 @@ addEventListener('keydown', e => {
   if (!st.running) return;
   if (e.code === 'KeyE' && inDRS(T, st.idx)) st.drs = !st.drs;
   if (e.code === 'KeyR') resetCar();
-  if (e.code === 'KeyC') st.cam = (st.cam+1) % 4;
+  if (e.code === 'KeyC') st.cam = (st.cam+1) % 5;
   if (e.code === 'KeyM') toggleSound();
   if (e.code === 'Escape') openMenu();
 });
@@ -809,12 +809,31 @@ document.querySelectorAll('.touch button').forEach(b => {
   const k = b.dataset.k;
   const on = e => { e.preventDefault(); touch[k] = true; b.classList.add('on');
     if (k === 'drs' && inDRS(T, st.idx)) st.drs = !st.drs;
-    if (k === 'cam') st.cam = (st.cam+1) % 4;
+    if (k === 'cam') st.cam = (st.cam+1) % 5;
     if (k === 'snd') toggleSound(); };
   const off = e => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
   b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
 });
+// свободная камера: тянуть мышью или пальцем по экрану, колесо или щипок — приближение
+const orbit = {az: 0.8, el: 0.3, dist: 7};
+{
+  const cv = renderer.domElement, pts = new Map(); let moved = 0;
+  const zoom = k => orbit.dist = THREE.MathUtils.clamp(orbit.dist * k, 2.5, 40);
+  const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); moved = 0; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p || !st.running) return;
+    const before = pts.size === 2 ? spread() : 0, dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (moved < 8) return;                                   // случайное касание не переключает камеру
+    st.cam = 4;
+    if (pts.size === 2){ const after = spread(); if (before && after) zoom(before / after); }
+    else { orbit.az -= dx * 0.008; orbit.el = THREE.MathUtils.clamp(orbit.el + dy * 0.006, 0.02, 1.45); }
+  });
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => pts.delete(e.pointerId));
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (st.running){ st.cam = 4; zoom(Math.exp(e.deltaY * 0.001)); } }, {passive: false});
+}
 const input = () => ({
   gas: keys.KeyW || keys.ArrowUp || touch.gas ? 1 : 0,
   brk: keys.KeyS || keys.ArrowDown || touch.brake ? 1 : 0,
@@ -1036,6 +1055,12 @@ function frame(now){
     const fwd = step(dt);
     const av = Math.abs(st.speed);
     if (window.F1?.freeCam){ /* отладка: камера управляется снаружи */ }
+    else if (st.cam === 4){                                       // свободная камера вокруг болида
+      const a = st.yaw + orbit.az, c = Math.cos(orbit.el) * orbit.dist;
+      camera.position.copy(st.pos).add(new THREE.Vector3(Math.sin(a) * c, 0.4 + Math.sin(orbit.el) * orbit.dist, Math.cos(a) * c));
+      camera.lookAt(st.pos.x, st.pos.y + 0.4, st.pos.z);
+      camPos.copy(camera.position);
+    }
     else if (st.cam === 3){                                       // камера на переднем крыле
       camera.position.copy(car.localToWorld(new THREE.Vector3(0.45, 0.24, -3.0)));
       camera.lookAt(car.localToWorld(new THREE.Vector3(0.45, 0.6, -30)));
