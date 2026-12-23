@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1757';
+const BUILD = '1223-1807';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,9 +121,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1757</div>
+  <div class="credit">Версия 1223-1807</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
-  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)</div>
+  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
 
 <div id="settings">
@@ -173,7 +173,9 @@ function loadFullCar(){                       // на низкой график�
 }
 loadFullCar();
 // прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен, убраны чужие надписи)
+let CAB_GLB = null;   // руль, колонка и сиденье LMP1
 let LMP_GLB = null;
+carLoader.load('cab.glb?v=1', g => { CAB_GLB = g.scene; }, undefined, modelFailed);
 carLoader.load('lmp.glb?v=2', g => { LMP_GLB = g.scene; window.F1 && (window.F1.lmp = true); }, undefined, modelFailed);
 const carModel = light => (light ? CAR_LOW || CAR_GLB : CAR_GLB || CAR_LOW);
 // Цветовые схемы команд в координатах машины: z<0 — нос, y — высота. P, S, A — цвета команды.
@@ -272,7 +274,8 @@ function addDriver(t, car){
     elbow: part(new THREE.SphereGeometry(.036, 10, 8), sleeve, 0, 0, 0), hand: part(new THREE.CapsuleGeometry(.028, .045, 4, 8), glove, 0, 0, 0),
     thumb: bone(.014, glove)}));
   const Z = new THREE.Vector3(0, 0, 1);
-  const pose = (angle, wheel, pressed) => {
+  const pose = (angle, wheel, pressed, layout) => {
+    const keys = layout?.buttons || BUTTONS, keyZ = (layout?.z ?? .042) + .006;
     for (const a of arms){
       const hand = new THREE.Vector3(a.s*.118, -.01, .035).applyAxisAngle(Z, angle).add(wheel);
       const shoulder = new THREE.Vector3(a.s*.19, .64, .04);
@@ -280,8 +283,8 @@ function addDriver(t, car){
       between(a.upper, shoulder, elbow); between(a.fore, elbow, hand); a.elbow.position.copy(elbow);
       a.hand.position.copy(hand); a.hand.rotation.z = angle;
       // большой палец: лежит на руле или жмёт кнопку своей стороны
-      const btn = pressed && BUTTONS[pressed], on = btn && Math.sign(btn[0]) === a.s;
-      const tip = (on ? new THREE.Vector3(btn[0], btn[1], .048) : new THREE.Vector3(a.s*.085, .006, .07)).applyAxisAngle(Z, angle).add(wheel);
+      const btn = pressed && keys[pressed], on = btn && Math.sign(btn[0]) === a.s;
+      const tip = (on ? new THREE.Vector3(btn[0], btn[1], keyZ) : new THREE.Vector3(a.s*.085, .006, .07)).applyAxisAngle(Z, angle).add(wheel);
       between(a.thumb, hand, tip);
     }
   };
@@ -1013,8 +1016,20 @@ function lmpCabin(t){
       add(new THREE.CylinderGeometry(.014, .017, .022, 10), [M(0xd32222, .4), M(0xf2c500, .4), M(0x2b6de0, .4)][(r + c) % 3], k*(.305 + c*.07), .835 - (r - 1)*.018, -.6 + r*.075, .25);
     }
   }
-  tube([[0, .775, -.8], [0, .84, -.64], [0, .87, -.53]], .022, soft);                 // рулевая колонка
+  if (!CAB_GLB) tube([[0, .775, -.8], [0, .84, -.64], [0, .87, -.53]], .022, soft);   // рулевая колонка
   return g;
+}
+
+// руль, колонка и сиденье с ремнями из модели «Le mans Prototype (LMP1)», Pravat, Gumroad
+function dressModelCockpit(t, steer, cabin){
+  const M = (color, roughness = .6, metalness = .15) => new THREE.MeshStandardMaterial({color, roughness, metalness, side: THREE.DoubleSide});
+  const mats = {'steering.001': M(0x1a1b20, .5, .4), screen: M(0x05070a, .2, .5), button_1: M(0xd32222, .4), button_2: M(0xf2c500, .4),
+    button_3: M(0x2b6de0, .4), button_4: M(0x2ecc40, .4), seat: M(0x22242b, .95, 0), 'seat.001': M(0x17181c, .9, 0),
+    body_panel: M(t.a, .7, 0), 'shocks_2.001': M(t.a, .7, 0), engine_2: M(0xb9bcc2, .3, .9), other: M(0x55575e, .35, .8)};
+  const root = CAB_GLB.clone(true);
+  root.traverse(o => { if (o.isMesh) o.material = mats[o.material.name] || mats.other; });
+  steer.clear(); steer.add(root.getObjectByName('wheel'));
+  cabin.add(root.getObjectByName('column'), root.getObjectByName('seat'));
 }
 
 // Прототип LMP1: закрытый кокпит, крылья над колёсами, киль и широкое заднее крыло
@@ -1179,8 +1194,9 @@ function buildLmp(t, compound, car, discMat){
     box(.035, .018, .03, second, k*.12, .072, 0, steer); box(.035, .018, .03, second, k*.12, -.07, 0, steer);
   }
   for (let i = 0; i < 9; i++) box(.011, .009, .006, new THREE.MeshBasicMaterial({color: i < 4 ? 0x2ecc40 : i < 7 ? 0xffd400 : 0xff3030}), -.056 + i*.014, .071, .028, steer);
-  dressWheel(steer);
   const cabin = lmpCabin(t); cabin.visible = false; car.add(cabin);
+  if (CAB_GLB){ dressModelCockpit(t, steer, cabin); dressWheel(steer, MODEL_WHEEL); }
+  else dressWheel(steer);
   return {wheels, steer, canopy, splitter, cabin};
 }
 
@@ -1612,7 +1628,7 @@ function step(dt){
     if (w.front) w.g.rotation.y = -st.steer * 0.3;
   }
   if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * 1.4;
-  if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * 1.4, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null); }
+  if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * 1.4, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
   updateWheel();
   if (car.userData.broken) car.userData.broken.value = st.dmg.wing > .85 ? 2 : st.dmg.wing > .5 ? 1 : 0;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
@@ -2143,16 +2159,21 @@ function applyWeather(){
 const dash = {canvas: document.createElement('canvas'), tex: null, at: 0};
 dash.canvas.width = 256; dash.canvas.height = 144;
 dash.tex = new THREE.CanvasTexture(dash.canvas); dash.tex.colorSpace = THREE.SRGBColorSpace;
+// раскладка руля из модели: экран и кнопки стоят на местах кнопок модели
+const MODEL_WHEEL = {screen: [.09, .052, .0076, .012], r: .009, z: .012,
+  buttons: {ers: [-.077, .04, 0xffd400], pit: [-.077, -.028, 0xff3030], drs: [.077, .04, 0x2ecc40], radio: [.077, -.028, 0x2f7bff]}};
 const BUTTONS = {ers: [-.098, .028, 0xffd400], pit: [-.098, -.028, 0xff3030], drs: [.098, .028, 0x2ecc40], radio: [.098, -.028, 0x2f7bff]};
-function dressWheel(steer){
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.128, .072), new THREE.MeshBasicMaterial({map: dash.tex, toneMapped: false}));
-  screen.position.set(0, .024, .046); steer.add(screen);
+function dressWheel(steer, layout){
+  const L = layout || {screen: [.128, .072, .024, .046], r: .014, z: .042, buttons: BUTTONS};
+  const [w, h, sy, sz] = L.screen;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: dash.tex, toneMapped: false}));
+  screen.position.set(0, sy, sz); steer.add(screen);
   const buttons = {};
-  for (const [id, [x, y, color]] of Object.entries(BUTTONS)){
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .014, 14), new THREE.MeshStandardMaterial({color, emissive: color, emissiveIntensity: .25, roughness: .4}));
-    b.rotation.x = Math.PI/2; b.position.set(x, y, .042); steer.add(b); buttons[id] = b;
+  for (const [id, [x, y, color]] of Object.entries(L.buttons)){
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(L.r, L.r, L.r, 14), new THREE.MeshStandardMaterial({color, emissive: color, emissiveIntensity: .25, roughness: .4}));
+    b.rotation.x = Math.PI/2; b.position.set(x, y, L.z); steer.add(b); buttons[id] = b;
   }
-  steer.userData.buttons = buttons;
+  steer.userData.buttons = buttons; steer.userData.layout = L;
 }
 function press(id, ms = 320){ st.press = {id, until: performance.now() + ms}; }
 function updateWheel(){
@@ -2161,7 +2182,7 @@ function updateWheel(){
   const active = st.press && st.press.until > now ? st.press.id : null;
   const steer = car.userData.steer, buttons = steer?.userData.buttons;
   if (buttons) for (const [id, b] of Object.entries(buttons)){
-    b.position.z = id === active ? .035 : .042;
+    b.position.z = steer.userData.layout.z - (id === active ? steer.userData.layout.r/2 : 0);
     b.material.emissiveIntensity = id === active ? 1.4 : .25;
   }
   if (now < dash.at) return;
