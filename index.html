@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1714';
+const BUILD = '1223-1735';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1714</div>
+  <div class="credit">Версия 1223-1735</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -989,43 +989,73 @@ function buildLmp(t, compound, car, discMat){
   const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
   const shape = (list, color, x = 0, parent = car) => { const m = loft(list.map(([z, w, h, y, n = 3]) => ({z, w, h, y, n})), color, paint, 20, 4); m.position.x = x; parent.add(m); return m; };
 
-  // центральный кузов, понтоны и крылья над колёсами
-  shape([[-2.45,.24,.08,.2], [-2.0,.55,.22,.34], [-1.3,.82,.36,.45], [-.5,.95,.46,.5,3.5], [.8,.9,.44,.52], [1.9,.66,.34,.5], [2.75,.34,.2,.44]], body);
-  shape([[-1.15,1.3,.22,.24,4], [-.7,1.82,.36,.3,5], [.9,1.84,.38,.31,5], [1.5,1.5,.3,.3,4]], flat);
+  // боковой профиль с вырезом под колесо, выдавленный по ширине со скруглёнными краями
+  const pod = (draw, width, x) => {
+    const sh = new THREE.Shape(); draw(sh);
+    const g = new THREE.ExtrudeGeometry(sh, {depth: width, bevelEnabled: true, bevelThickness: .045, bevelSize: .035, bevelOffset: -.035, bevelSegments: 4, curveSegments: 20});
+    g.translate(0, 0, -width/2); g.rotateY(-Math.PI/2);
+    const pos = g.attributes.position, col = new Float32Array(pos.count*3);
+    for (let i = 0; i < pos.count; i++){ const c = pos.getY(i) < .34 ? S2 : P; col.set([c.r, c.g, c.b], i*3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+    return mesh(g, paint, x, 0, 0);
+  };
+  const led = new THREE.MeshBasicMaterial({color: 0xfff6d8}), red = new THREE.MeshBasicMaterial({color: 0xd01010});
   for (const k of [-1, 1]){
-    shape([[-2.55,.36,.08,.2], [-2.18,.5,.24,.55], [-1.62,.52,.16,.8], [-1.15,.48,.2,.68], [-.75,.34,.3,.42]], flat, k*.76);
-    shape([[1.2,.34,.28,.42], [1.6,.5,.24,.72], [2.0,.52,.14,.82], [2.45,.5,.18,.7], [2.8,.4,.3,.5]], flat, k*.76);
-    box(.22, .07, .06, new THREE.MeshBasicMaterial({color: 0xfff3c4}), k*.76, .48, -2.4);      // фары
-    box(.3, .05, .03, new THREE.MeshBasicMaterial({color: 0xd01010}), k*.76, .52, 2.82);       // фонари
-    box(.02, .02, .14, carbon, k*.56, .8, -.75); box(.14, .08, .1, second, k*.66, .82, -.72);  // зеркала
+    // высокое переднее крыло с аркой
+    pod(sh => {
+      sh.moveTo(-2.55, .16); sh.quadraticCurveTo(-2.5, .56, -2.14, .78); sh.quadraticCurveTo(-1.66, 1.0, -1.18, .82);
+      sh.quadraticCurveTo(-.86, .68, -.74, .2); sh.lineTo(-1.23, .2);
+      sh.absarc(-1.62, .36, .43, -.38, Math.PI + .38, false); sh.lineTo(-2.55, .16);
+    }, .4, k*.78);
+    // заднее крыло-арка
+    pod(sh => {
+      sh.moveTo(1.2, .2); sh.quadraticCurveTo(1.3, .72, 1.72, .87); sh.quadraticCurveTo(2.3, .99, 2.62, .78);
+      sh.quadraticCurveTo(2.86, .62, 2.88, .3); sh.lineTo(2.42, .22);
+      sh.absarc(2.0, .36, .43, -.33, Math.PI + .38, false); sh.lineTo(1.2, .2);
+    }, .42, k*.78);
+    for (let i = 0; i < 4; i++) box(.3, .012, .05, carbon, k*.78, .93 - Math.abs(i - 1)*.008, -1.78 + i*.11);   // жабры над колесом
+    for (let i = 0; i < 4; i++) box(.028, .055, .03, led, k*.9, .3 + i*.07, -2.53 + i*i*.008);                // светодиодные фары
+    box(.3, .04, .03, red, k*.78, .55, 2.9);
+    box(.03, .03, .2, carbon, k*.52, .88, -.72); box(.16, .08, .09, second, k*.62, .9, -.66);                // зеркала
+    box(.05, .2, .5, new THREE.MeshBasicMaterial({color: 0x050505}), k*.55, .38, -.66);                      // воздухозаборники
   }
+  // узкий нос и монокок между крыльями
+  shape([[-2.5,.34,.07,.24], [-2.05,.5,.2,.38], [-1.4,.66,.34,.47], [-.6,.84,.48,.5,3.5], [.7,.86,.46,.52], [1.8,.7,.36,.5], [2.8,.4,.22,.44]], body);
+  // низкие понтоны
+  shape([[-.8,1.5,.22,.27,5], [-.4,1.88,.32,.3,6], [.9,1.9,.32,.3,6], [1.35,1.5,.26,.28,5]], flat);
   // фонарь кабины и крыша: прячутся в виде из кокпита
   const canopy = new THREE.Group(); car.add(canopy);
-  const window_ = loft([[-1.12,.2,.04,.68], [-.6,.66,.34,.8], [-.05,.74,.46,.86]].map(([z,w,h,y]) => ({z,w,h,y,n:2.6})), () => new THREE.Color(1,1,1), glass, 20, 5);
+  const window_ = loft([[-1.05,.16,.04,.71], [-.62,.56,.3,.82], [-.12,.68,.42,.89]].map(([z,w,h,y]) => ({z,w,h,y,n:2.3})), () => new THREE.Color(1,1,1), glass, 24, 6);
   window_.geometry.deleteAttribute('color'); canopy.add(window_);
-  shape([[-.08,.76,.47,.865,2.6], [.55,.66,.42,.87,2.6], [1.2,.42,.28,.78,2.4], [1.9,.16,.14,.66,2.2]], body, 0, canopy);
-  box(.16, .09, .34, carbon, 0, 1.13, .12, canopy);                                            // воздухозаборник
-  // киль
-  const fin = plate([[.35, 1.02], [2.75, 1.14], [2.9, .5], [.9, .72]], .03, second); car.add(fin);
+  shape([[-.15,.7,.43,.895,2.3], [.45,.62,.42,.9,2.3], [1.1,.4,.3,.8,2.2], [1.9,.14,.14,.68,2.2]], body, 0, canopy);
+  box(.14, .1, .3, carbon, 0, 1.14, .08, canopy); box(.09, .05, .02, new THREE.MeshBasicMaterial({color: 0x000000}), 0, 1.14, -.08, canopy);
+  // длинный киль до заднего крыла
+  car.add(plate([[.45, 1.04], [1.2, 1.17], [2.62, 1.22], [2.78, .56], [.9, .7]], .024, second));
   // сплиттер (отваливается при поломке), днище и диффузор
   const splitter = new THREE.Group(); car.add(splitter);
-  box(1.96, .035, .55, carbon, 0, .1, -2.4, splitter);
-  for (const k of [-1, 1]) box(.04, .16, .4, second, k*.98, .18, -2.35, splitter);
-  box(1.9, .04, 3.9, carbon, 0, .09, .25);
-  for (let i = -3; i <= 3; i++) box(.02, .2, .4, carbon, i*.24, .18, 2.62);
-  // заднее крыло
-  for (const k of [-1, 1]){ box(.04, .5, .12, carbon, k*.28, .78, 2.72); box(.03, .34, .55, second, k*.99, 1.05, 2.8); }
-  const wing = airfoil(1.96, .42, .1, .08, 0, carbon); wing.position.set(0, 1.08, 2.62); car.add(wing);
+  box(1.98, .03, .5, carbon, 0, .1, -2.45, splitter);
+  box(.62, .025, .2, carbon, 0, .17, -2.6, splitter);
+  for (const k of [-1, 1]){ box(.03, .14, .42, second, k*.99, .17, -2.42, splitter); box(.02, .12, .24, carbon, k*.3, .18, -2.52, splitter); }
+  box(1.92, .035, 3.9, carbon, 0, .09, .25);
+  for (let i = -3; i <= 3; i++) box(.018, .2, .42, carbon, i*.24, .18, 2.68);
+  // заднее крыло на «лебединых шеях» с торцевыми пластинами
+  for (const k of [-1, 1]){
+    const neck = new THREE.CatmullRomCurve3([[k*.3, .5, 2.6], [k*.3, 1.1, 2.62], [k*.3, 1.35, 2.82], [k*.3, 1.25, 2.95]].map(v => new THREE.Vector3(...v)));
+    mesh(new THREE.TubeGeometry(neck, 20, .024, 8), carbon, 0, 0, 0);
+    box(.025, .34, .5, second, k*.95, 1.14, 2.92);
+  }
+  const wing = airfoil(1.9, .4, .1, .08, 0, carbon); wing.position.set(0, 1.2, 2.74); car.add(wing);
+  const flap = airfoil(1.9, .16, .1, .1, 0, second); flap.position.set(0, 1.27, 3.02); flap.rotation.x = -.25; car.add(flap);
   // номера, название и придуманные спонсоры
   const label = (text, w, h, x, y, z, ry, rx = 0, color = hex(t.a), parent = car) => {
     const m = textPlane(text, w, h, color); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); parent.add(m); };
-  const onBody = '#' + (P.r + P.g + P.b > 1.5 ? '141414' : 'ffffff');
-  label(String(t.num), .32, .2, 0, .6, -1.62, 0, -Math.PI/2 + .2);
+  label(String(t.num), .3, .19, 0, .61, -1.55, 0, -Math.PI/2 + .2);
   for (const k of [-1, 1]){
-    label(t.name.toUpperCase(), 1.3, .17, k*.93, .34, .1, k*Math.PI/2, 0, '#ffffff');
-    label(String(t.num), .34, .24, k*1.025, .64, 2.0, k*Math.PI/2, 0, onBody);
-    label('KOMETA', .7, .11, k*1.025, .6, -1.65, k*Math.PI/2, 0, onBody);
-    label('NIMBUS', .7, .11, k*.03, .9, 1.9, k*Math.PI/2, 0, '#ffffff');
+    label(t.name.toUpperCase(), .95, .13, k*.96, .32, .25, k*Math.PI/2, 0, '#ffffff');
+    label(String(t.num), .3, .22, k*.963, .34, 1.0, k*Math.PI/2, 0, '#ffffff');
+    label('KOMETA', .5, .09, k*.95, .3, -.45, k*Math.PI/2, 0, '#ffffff');
+    label('NIMBUS', .75, .13, k*.02, .95, 1.85, k*Math.PI/2, 0, '#ffffff');
+    label(String(t.num), .26, .2, k*.966, 1.14, 2.92, k*Math.PI/2, 0, '#ffffff');
   }
   // колёса
   const tyreMat = new THREE.MeshStandardMaterial({color: 0x121212, roughness: .9}), rimMat = new THREE.MeshStandardMaterial({color: 0x3a3a40, roughness: .3, metalness: .85});
@@ -1199,7 +1229,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
   }
   if (isLmp){
     for (const c of [...car.children]) if (c !== flame && c !== rain) car.remove(c);
-    flame.position.set(0, .34, 3.0); rain.position.set(0, .46, 2.86);
+    flame.position.set(0, .34, 3.12); rain.position.set(0, .46, 2.9);
     const lmp = buildLmp(t, compound, car, discMat);
     car.userData = {wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, splitter: lmp.splitter, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
