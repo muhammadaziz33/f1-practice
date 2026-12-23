@@ -17,6 +17,7 @@
   #rpm{height:6px;border-radius:3px;background:linear-gradient(90deg,#2ecc40,#ffd400 70%,#ff2a2a);margin-top:6px;width:0}
   #info{right:12px;bottom:128px;font-size:13px;white-space:pre;text-align:right}
   #drs{right:146px;bottom:12px;font-weight:800;font-size:16px}
+  #rescue{position:fixed;top:92px;left:50%;transform:translateX(-50%);display:none;border:0;border-radius:12px;background:#e10600;color:#fff;font-weight:800;font-size:16px;padding:12px 18px;white-space:nowrap;cursor:pointer;touch-action:none}
   #msg{top:12px;left:50%;transform:translateX(-50%);font-size:17px;font-weight:700;display:none;text-align:center}
   #map{position:fixed;top:12px;right:12px;width:150px;height:150px;pointer-events:none;background:rgba(12,12,16,.55);border-radius:10px}
   #menu{position:fixed;inset:0;background:rgba(8,9,12,.9);display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 14px;box-sizing:border-box;overflow:auto}
@@ -32,7 +33,7 @@
   #go{font-size:20px;font-weight:800;padding:12px 44px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer;margin-top:4px}
   #results{position:fixed;left:0;right:0;bottom:0;max-height:46%;overflow:auto;padding:8px 0 14px;background:rgba(8,9,12,.82);display:none;flex-direction:column;align-items:center;gap:6px;z-index:5;touch-action:pan-y}
   #results h2{margin:0}
-  body.podium .panel, body.podium #map, body.podium .touch{display:none !important}
+  body.podium #rescue, body.podium .panel, body.podium #map, body.podium .touch{display:none !important}
   #results pre{flex:none;font-size:13px;line-height:1.45;margin:0}
   #toMenu{flex:none;font-size:17px;font-weight:800;padding:10px 34px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer}
   .credit{font-size:11px;opacity:.4}
@@ -85,6 +86,7 @@
 <body>
 <div id="lap" class="panel"></div>
 <div id="msg" class="panel"></div>
+<button id="rescue">↺ Вернуться на трассу</button>
 <div id="info" class="panel"></div>
 <div id="drs" class="panel">DRS</div>
 <div id="speed" class="panel"><b id="kmh">0</b>км/ч · <span id="gear">N</span><div id="rpm"></div></div>
@@ -95,7 +97,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-2043';
+const BUILD = '1223-2055';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +123,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-2043</div>
+  <div class="credit">Версия 1223-2055</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -1838,6 +1840,7 @@ function damage(impact, fwd, dir = fwd){
   const now = performance.now();
   if (impact < 3 || now < (st.hitUntil || 0)) return;
   st.hitUntil = now + 500;
+  st.crashAt = now;
   const d = st.dmg, k = impact - 2;
   const nose = {x: -Math.sin(st.yaw), z: -Math.cos(st.yaw)}, len = Math.hypot(dir.x, dir.z) || 1;
   const f = (dir.x*nose.x + dir.z*nose.z)/len, r = (dir.x*-nose.z + dir.z*nose.x)/len;   // спереди/сзади и справа/слева
@@ -1851,13 +1854,9 @@ function damage(impact, fwd, dir = fwd){
     d.rear = Math.min(1, d.rear + (impact > 10 ? 1 : k*.08));
     if (d.rear > .85 && !flung.rear){ flung.rear = true; flyOff('rear', impact, dir); msg.push('Отлетело заднее крыло!'); }
   }
-  const limit = front || rear ? 17 : 10;            // удар боком ломает ось легче
-  if (impact > limit){
-    const key = f >= 0 ? 'axleF' : 'axleR';
-    if (!d[key]){ d[key] = 1; d.side = r >= 0 ? 1 : -1; flyOff('shards', impact, dir); msg.push(key === 'axleF' ? 'Сломана передняя ось!' : 'Сломана задняя ось!'); }
-  }
+  d.side = r >= 0 ? 1 : -1;
   for (let n = 0; n < 6; n++) emitSparks(car.localToWorld(new THREE.Vector3((Math.random() - .5)*1.6, .2, front ? -2.6 : rear ? 2.6 : 0)), fwd, Math.abs(st.speed) + 12);
-  flash(msg.length ? msg.join(' ') + ' Ползи в боксы' : 'Удар! Есть повреждения', '#ff5050');
+  flash(msg.length ? msg.join(' ') + ' Заезжай в боксы' : 'Удар! Есть повреждения', '#ff5050');
 }
 // обломки: летят, кувыркаются и остаются лежать
 const flung = {front: false, rear: false}, debris = [];
@@ -1912,7 +1911,7 @@ function crash(impact, fwd, dir){
   if (vn > 0){ vx -= nx*vn*1.4; vz -= nz*vn*1.4; }
   const speed = Math.max(6, Math.hypot(vx, vz)*.75), angle = Math.atan2(-vx, -vz);
   const twist = (fwd.x*sign*nz - fwd.z*sign*nx) > 0 ? 1 : -1;
-  st.speed = speed; goLoose(angle, twist*Math.min(8, 2.5 + impact*.2));
+  st.speed = speed; st.crashAt = performance.now(); goLoose(angle, twist*Math.min(8, 2.5 + impact*.2));
   st.air = {y: 0, vy: Math.min(8, impact*.22), roll: 0, vr: twist*Math.min(4, impact*.1)};
 }
 function flyCar(dt){
@@ -2146,7 +2145,19 @@ function drawMapBase(T){
   for (const [a, b] of T.DRS){ g.beginPath(); for (let i = a; i !== b; i = (i+1) % T.N){ const [x, y] = mapTf(T.S[i]); i === a ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
   const [sx, sy] = mapTf(T.S[0]); g.fillStyle = '#fff'; g.fillRect(sx-5, sy-5, 10, 10);
 }
+// кнопка видна после аварии, при развороте и когда машина застряла вне асфальта
+function showRescue(){
+  const stuck = st.surface !== 'asphalt' && Math.abs(st.speed) < 10;
+  const hurt = performance.now() - (st.crashAt || -1e9) < 8000;
+  $('rescue').style.display = st.running && !st.pit && !st.frozen && (stuck || hurt || st.loose) ? 'block' : 'none';
+}
+$('rescue').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!st.running || st.pit || st.frozen) return;
+  resetCar(); st.crashAt = -1e9; st.lift = 0; $('rescue').style.display = 'none';
+});
 function hud(){
+  showRescue();
   const kmh = Math.round(Math.abs(st.speed) * 3.6);
   $('kmh').textContent = kmh;
   $('gear').textContent = gearInfo.gear;
@@ -2457,7 +2468,7 @@ function setupRace(){
     }
     group.add(low); scene.add(group);
     const b = {...e, group, low, hi, d: T.DIST[g.i] - T.total, lat: g.lat, home: (Math.random() - .5) * 4, v: 0, dmg: 0, hitUntil: 0,
-      skill: .93 + Math.random() * .085, pitLap: mode.laps >= 3 ? 1 + Math.floor(Math.random() * (mode.laps - 1)) : -1, pit: 0, wait: 0, finish: null, box: null};
+      skill: .76 + Math.random() * .07, pitLap: mode.laps >= 3 ? 1 + Math.floor(Math.random() * (mode.laps - 1)) : -1, pit: 0, wait: 0, finish: null, box: null};
     race.bots.push(b); placeBot(b);
   }
   const me = gridPos(playerSlot);
@@ -2506,7 +2517,7 @@ function updateBot(b, dt, now){
       }
     }
   }
-  const acc = Math.min(12, 1500 / (b.v + 20)) - .00165 * b.v * b.v;
+  const acc = Math.min(10, 1250 / (b.v + 20)) - .00165 * b.v * b.v;
   b.v = target > b.v ? Math.min(target, b.v + acc * dt) : Math.max(target, b.v - 34 * dt);
   b.lat += THREE.MathUtils.clamp(wantLat - b.lat, -1, 1) * Math.min(1, dt * (b.pit ? 6 : 2.2));
   b.d += b.v * dt;
