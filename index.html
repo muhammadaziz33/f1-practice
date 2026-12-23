@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1830';
+const BUILD = '1223-1835';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1830</div>
+  <div class="credit">Версия 1223-1835</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -1615,9 +1615,12 @@ function step(dt){
     }
   }
   st.prevLat = lat; st.lat = lat;
+  const lane = pitRoad(i > T.N/2 ? i - T.N : i);
+  if (lane && lat >= lane[0] && lat <= lane[1] + .4) st.surface = 'asphalt';
   if (inPitRange(i) && lat > T.W/2 + 5 && lat < T.W/2 + 18.8){
     st.surface = 'asphalt';
-    if (st.speed > PIT.limit) st.speed = Math.max(PIT.limit, st.speed - 45 * dt);
+    // ограничитель 80 км/ч: быстрее не поедет ни на газу, ни с ERS
+    if (st.speed > PIT.limit) st.speed = Math.max(PIT.limit, st.speed - 120 * dt);
   }
   const wall = T.W/2 + 19;
   if (Math.abs(lat) > wall){
@@ -1748,13 +1751,23 @@ const MODES = [
 const SECOND_NUM = {'Toyota':8,'Porsche':24,'Audi':3,'Peugeot':94,'Rebellion':13,'ByKolles':22,'Ferrari':44,'Red Bull':6,'McLaren':81,'Mercedes':12,'Aston Martin':18,'Alpine':43,'Williams':55,'Racing Bulls':41,'Haas':87,'Sauber':5};
 let mode = MODES[0];
 const race = {bots: [], goAt: 0, started: false, over: false, order: []};
-const PIT = {from: 150, ahead: -6, step: 11, limit: 22};   // from — сколько точек до линии, ahead — после неё
+const PIT = {from: 150, ahead: -6, step: 11, limit: 80/3.6};   // from — сколько точек до линии, ahead — после неё
 
 // пит-лейн лежит справа от стартовой прямой
 const rel = i => { const r = ((i % T.N) + T.N) % T.N; return r > T.N/2 ? r - T.N : r; };   // точки относительно линии старта
 const inPitRange = i => rel(i) >= -PIT.from && rel(i) <= PIT.ahead;
 const laneLat = () => T.W/2 + 9.5, boxLat = () => T.W/2 + 15;
 const boxIndex = k => (PIT.ahead - 8 - k*PIT.step + T.N) % T.N;
+// асфальт пит-лейна вместе со съездом и выездом: [ближний край, дальний край] от оси трассы
+const rampLen = () => Math.max(12, Math.round(75 / (T.total / T.N)));
+function pitRoad(r){
+  const L = rampLen(), a = -PIT.from, b = PIT.ahead;
+  if (r < a - L || r > b + L) return null;
+  const edge = T.W/2 - .3, near = T.W/2 + 5.5, far = T.W/2 + 18.5, mix = THREE.MathUtils.lerp, ease = u => THREE.MathUtils.smoothstep(u, 0, 1);
+  const inner = r < a + 14 ? mix(edge, near, ease((r - a - 6) / 8)) : r > b - 4 ? mix(near, edge, ease((r - b + 4) / 6)) : near;
+  const outer = r < a ? mix(near, far, ease((r - a + L) / L)) : r > b ? mix(far, near, ease((r - b) / L)) : far;
+  return [inner, outer];
+}
 function fitPitLane(){
   const straightRun = dir => { let n = 1; while (n < 155 && Math.abs(T.CURV[(dir*n + T.N) % T.N]) < .008) n++; return n - 1; };
   const back = straightRun(-1), fwd = straightRun(1);
@@ -1781,17 +1794,42 @@ function mechanic(t){
   add(new THREE.BoxGeometry(.22, .08, .08), dark, 0, 1.69, -.14);
   return g;
 }
+// круглый знак ограничения скорости на стойке
+function speedSign(){
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d0101c'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 98, 0, 7); g.fill();
+  g.fillStyle = '#111'; g.font = '800 118px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('80', 128, 134);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.CircleGeometry(.75, 32), new THREE.MeshBasicMaterial({map: tx, side: THREE.DoubleSide})));
+  const post = new THREE.Mesh(new THREE.BoxGeometry(.1, 1.3, .1), new THREE.MeshStandardMaterial({color: 0x33353a})); post.position.y = -1.3; root.add(post);
+  return root;
+}
 function buildPits(){
   fitPitLane();
   if (pitGroup){ scene.remove(pitGroup); freeObject(pitGroup); }
   pitGroup = new THREE.Group(); crews = [];
   const lane = new THREE.MeshStandardMaterial({color: 0x45464c, roughness: .9, side: THREE.DoubleSide});
   const white = new THREE.MeshBasicMaterial({color: 0xf2f2f2, side: THREE.DoubleSide});
-  const strip = (a, b, mat, dy) => pitGroup.add(ribbon(T, i => trackPoint(i, a).setY(T.S[i].y + dy), i => trackPoint(i, b).setY(T.S[i].y + dy),
-    i => inPitRange(i) ? new THREE.Color(0xffffff) : null, {material: mat}));
-  strip(T.W/2 + 5.5, T.W/2 + 18.5, lane, .01);
-  strip(T.W/2 + 5.5, T.W/2 + 5.8, white, .025);
-  strip(T.W/2 + 12.3, T.W/2 + 12.5, white, .025);
+  const road = i => pitRoad(rel(i)), on = i => road(i) && road((i+1) % T.N) ? new THREE.Color(0xffffff) : null;
+  const strip = (a, b, mat, dy) => pitGroup.add(ribbon(T, i => trackPoint(i, a(i)).setY(T.S[i].y + dy), i => trackPoint(i, b(i)).setY(T.S[i].y + dy),
+    on, {material: mat}));
+  const inner = i => road(i)?.[0] ?? T.W/2 + 5.5, outer = i => road(i)?.[1] ?? T.W/2 + 18.5;
+  strip(inner, outer, lane, .018);                                            // дорога: съезд, пит-лейн и выезд
+  strip(i => outer(i) - .3, outer, white, .03);                               // дальняя кромка
+  strip(inner, i => inner(i) + .3, white, .03);                               // ближняя кромка
+  pitGroup.add(ribbon(T, i => trackPoint(i, T.W/2 + 12.3).setY(T.S[i].y + .03), i => trackPoint(i, T.W/2 + 12.5).setY(T.S[i].y + .03),
+    i => inPitRange(i) ? new THREE.Color(0xffffff) : null, {material: white}));
+  // линии начала и конца ограничения и знаки «80»
+  for (const i of [(T.N - PIT.from + 14) % T.N, (T.N + PIT.ahead - 4) % T.N]){
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(12.6, .6), white);
+    line.position.copy(trackPoint(i, T.W/2 + 12)); line.position.y += .04; line.rotation.set(-Math.PI/2, yawAt(i), 0, 'YXZ'); pitGroup.add(line);
+    for (const lat of [T.W/2 + 6, T.W/2 + 18.4]){
+      const sign = speedSign(); sign.position.copy(trackPoint(i, lat)); sign.position.y += 1.9; sign.rotation.y = yawAt(i); pitGroup.add(sign);
+    }
+  }
   TEAMS.forEach((t, k) => {
     const i = boxIndex(k), box = new THREE.Group();
     box.position.copy(trackPoint(i, boxLat())); box.rotation.y = yawAt(i);
