@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1857';
+const BUILD = '1223-1903';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1857</div>
+  <div class="credit">Версия 1223-1903</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
 </div>
@@ -1448,15 +1448,15 @@ scene.add(SPARKS.pts);
 
 // ======================= СОСТОЯНИЕ =======================
 let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], compound = COMPOUNDS[1];
-const st = {pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
+const st = {slip: 0, spinT: 0, pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
   last: null, best: null, tempF: 82, tempR: 82, ers: 1, dmg: {wing: 0, body: 0}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
 const bestKey = () => 'f1p_best_' + trackDef.id + (isLmp ? '_lmp' : '');
 
 function placeAt(i, lat = 0){
   st.idx = i; st.pos.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat);
-  st.yaw = Math.atan2(-T.DIR[i].x, -T.DIR[i].z); st.speed = 0; st.prevLat = undefined;
+  st.yaw = Math.atan2(-T.DIR[i].x, -T.DIR[i].z); st.speed = 0; st.prevLat = undefined; st.slip = 0; st.spinT = 0;
 }
-function resetCar(){ placeAt(nearest(T, st.pos, st.idx, 20)); }
+function resetCar(){ st.slip = 0; st.spinT = 0; placeAt(nearest(T, st.pos, st.idx, 20)); }
 
 // ======================= ВВОД =======================
 const keys = {}, touch = {};
@@ -1611,6 +1611,35 @@ function heatTyres(dt, gas, brk){
   const k = Math.min(1, dt*.09);
   st.tempF += (front - st.tempF)*k; st.tempR += (rear - st.tempR)*k;
 }
+// занос: на сухих шинах в дождь зад срывается, и его надо ловить рулём в обратную сторону
+function slide(dt, gas, brk, turn, surf){
+  if (st.spinT > 0){                                              // разворот: руль уже не помогает
+    const d = st.spinDir * Math.min(dt, st.spinT) * Math.PI*2 / 1.4;
+    st.spinT -= dt; st.yaw += d; st.slip += d; st.speed *= Math.exp(-1.6*dt);
+    if (st.spinT <= 0){ st.yaw -= st.slip; st.slip = 0; }
+    return;
+  }
+  const wet = compound.rainTyre || st.pit ? 0 : wx.w, v = st.speed, hard = Math.abs(st.steer);
+  if (wet > .1 && v > 14 && surf === 'asphalt'){
+    // в повороте с газом или тормозом зад уходит наружу; на прямой под газом машина рыскает
+    st.wig = (st.wig || 0)*(1 - dt*3) + (Math.random() - .5)*dt*22;
+    let kick = -st.steer * wet * Math.min(1.6, v/45) * (gas ? 1.15 : brk ? 1.0 : .5) * dt * (hard > .15 ? 1 : 0);
+    if (gas && v > 30) kick += st.wig * wet * Math.min(1.3, v/70) * .22 * dt;
+    st.yaw += kick; st.slip += kick;
+  }
+  if (Math.abs(st.slip) < 1e-4){ st.slip = 0; return; }
+  // поворот руля во время заноса меняет угол машины к траектории; против заноса — ловит
+  st.slip += turn;
+  if (turn * st.slip < 0){ const d = turn * 1.3; st.yaw += d; st.slip += d; }
+  const a = Math.abs(st.slip);
+  if (wet > .1 && a > .3 && turn * st.slip >= 0){                  // не поймал вовремя — раскручивает
+    const d = Math.sign(st.slip) * (a - .25) * 2.4 * wet * (gas ? 1 : .6) * dt; st.yaw += d; st.slip += d;
+  }
+  st.slip *= Math.exp(-dt * (wet > .1 ? (a < .3 ? (gas ? 1.1 : 2.2) : .5) : 7));   // шины цепляются, траектория догоняет нос
+  st.speed *= 1 - Math.min(.9, Math.abs(st.slip)) * .35 * dt;
+  if (Math.abs(st.slip) > .95 && v > 12){ st.spinT = 1.4; st.spinDir = Math.sign(st.slip); flash('Разворот!', '#ff4040'); }
+  else if (Math.abs(st.slip) > .22 && performance.now() > (st.warnAt || 0)){ st.warnAt = performance.now() + 2500; flash('Занос! Крути руль в обратную сторону', '#ffd400'); }
+}
 function step(dt){
   const {gas, brk, steer} = input();
   const v = st.speed, av = Math.abs(v);
@@ -1643,10 +1672,13 @@ function step(dt){
   const grip = (1 - st.dmg.wing * 0.3) * tyreGrip() * (1 - st.wear * PHYS.wearLoss) * (surf === 'gravel' ? 0.35 : surf === 'grass' ? 0.55 : 1);
   const aLat = (PHYS.gripBase + PHYS.gripAero * av * av) * grip;
   const yawRate = Math.min(PHYS.maxYaw, aLat / Math.max(av, 1)) * Math.min(av / 6, 1);
-  st.yaw -= st.steer * yawRate * Math.sign(st.speed) * dt;
+  const turn = -st.steer * yawRate * Math.sign(st.speed) * dt;
+  st.yaw += turn;
   st.wear = Math.min(1, st.wear + (PHYS.wearRate + Math.abs(st.steer) * av * 0.000015) * compound.wear * dt);
+  slide(dt, gas, brk, turn, surf);
 
-  const fwd = new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw));
+  // машина смотрит по st.yaw, а летит по st.yaw - st.slip
+  const fwd = new THREE.Vector3(-Math.sin(st.yaw - st.slip), 0, -Math.cos(st.yaw - st.slip));
   st.pos.addScaledVector(fwd, st.speed * dt);
 
   // положение относительно трассы
@@ -2505,7 +2537,7 @@ $('go').onclick = () => {
   placeAt((T.N - 12) % T.N, -3);
   st.cam = prefs.cam;
   releaseAll();
-  Object.assign(st, {steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
+  Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
   clearPodium(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
@@ -2642,6 +2674,7 @@ function frame(now){
       camPos.copy(camera.position);
     }
     else if (st.cam === 1){                                       // из кокпита
+      fwd.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw));
       camera.position.copy(st.pos).addScaledVector(fwd, -0.05).add(new THREE.Vector3(0, isLmp ? 1.02 : 1.07, 0));
       camera.lookAt(st.pos.clone().addScaledVector(fwd, 20).add(new THREE.Vector3(0, isLmp ? -1.6 : -2.3, 0)));
       camPos.copy(camera.position);
