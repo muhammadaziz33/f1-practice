@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1903';
+const BUILD = '1223-1908';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,9 +121,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1903</div>
+  <div class="credit">Версия 1223-1908</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
-  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
+  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
 </div>
 
 <div id="settings">
@@ -1553,6 +1553,11 @@ function startSound(){
     fetch('v8.wav?v=1').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
       const v8 = ctx.createBufferSource(); v8.buffer = buf; v8.loop = true; v8.connect(v8G); v8.start(); audio.v8 = v8;
     }).catch(e => console.warn('v8', e));
+    // и настоящий V12 для LMP1: запись Lola-Aston Martin LMP1 (2009)
+    fetch('v12.wav?v=1').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
+      const v12 = ctx.createBufferSource(); v12.buffer = buf; v12.loop = true; const g12 = gain(0, ctx.destination); v12.connect(g12); v12.start();
+      audio.v12 = v12; audio.v12G = g12;
+    }).catch(e => console.warn('v12', e));
     audio = {ctx, v8G, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, lfo, lfoDepth, kind: null, gear: null, shift: 0};
   } catch(e){}
 }
@@ -1578,10 +1583,11 @@ function engineSound(gas, brk){
   set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
   set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
   const on = muted || !st.running ? 0 : (gas ? 1 : .6)*(now < A.shift ? .3 : 1);
-  const real = kind === 'f1' && A.v8;            // у «Формулы» звучит запись, синтез остаётся запасным
+  const real = kind === 'f1' ? A.v8 : A.v12;      // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  if (real) set(A.v8.playbackRate, .55 + r*1.2, brk ? .15 : .04);
-  set(A.v8G.gain, real ? on*(.3 + r*.2) : 0, .02);
+  if (real) set(real.playbackRate, kind === 'f1' ? .55 + r*1.2 : .34 + r*.66, brk ? .15 : .04);
+  set(A.v8G.gain, real && kind === 'f1' ? on*(.3 + r*.2) : 0, .02);
+  if (A.v12G) set(A.v12G.gain, real && kind === 'lmp' ? on*(.32 + r*.22) : 0, .02);
 }
 function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
 
@@ -2693,7 +2699,7 @@ function frame(now){
     const t = now / 1000 * 0.04, c = T.S[0];
     camera.position.set(c.x + Math.cos(t) * 160, c.y + 60, c.z + Math.sin(t) * 160);
     camera.lookAt(c); sun.position.copy(c).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(c);
-    if (audio){ audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v8G.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); }
+    if (audio){ audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v8G.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v12G?.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); }
   }
   if (quality.bloom && composer) composer.render(); else renderer.render(scene, camera);
   showFps(now);
