@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-2037';
+const BUILD = '1223-2043';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-2037</div>
+  <div class="credit">Версия 1223-2043</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -1154,9 +1154,22 @@ function teamCar(t, car, wheelScreen = true){
     car.updateMatrixWorld(true);
     steer = new THREE.Group(); sw.getWorldPosition(steer.position); car.worldToLocal(steer.position);
     car.add(steer); steer.attach(sw);
-    if (wheelScreen) dressTeamWheel(car, steer);
+    if (wheelScreen && !(t.name === 'Ferrari' && cleanWheel(steer))) dressTeamWheel(car, steer);
   }
   return {wheels, steer};
+}
+// руль модели Ferrari при сжатии сильно помялся: вместо него ставим наш чёткий руль с кнопками
+function cleanWheel(steer){
+  const root = carModel(false)?.clone(true); if (!root) return false;
+  root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+  const sw = root.getObjectByName('steer'); if (!sw) return false;
+  const carbon = new THREE.MeshStandardMaterial({color: 0x17171a, roughness: .45, metalness: .35});
+  sw.traverse(o => { if (o.isMesh) o.material = carbon; });
+  const q = sw.getWorldQuaternion(new THREE.Quaternion()), k = sw.getWorldScale(new THREE.Vector3());
+  steer.clear(); steer.add(sw);
+  sw.position.set(0, 0, 0); sw.quaternion.copy(q); sw.scale.copy(k);
+  dressWheel(steer);
+  return true;
 }
 // у рулей командных моделей есть свой нарисованный экран: живой дисплей и шифт-лайт ставим прямо поверх него
 function dressTeamWheel(car, steer){
