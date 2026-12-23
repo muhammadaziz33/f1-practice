@@ -84,7 +84,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1607';
+const BUILD = '1223-1614';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -109,7 +109,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="tilt">Руль: кнопки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1607</div>
+  <div class="credit">Версия 1223-1614</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -644,13 +644,23 @@ function renderTrack(T){
     const glass = new THREE.MeshStandardMaterial({color: 0x1d2c3c, metalness: .8, roughness: .15});
     const crowd = new THREE.MeshStandardMaterial({map: crowdTexture()});
     const roof = new THREE.MeshStandardMaterial({color: 0xc8102e, roughness: .5});
+    // не ставим здание, если оно задевает дорогу или стоит в повороте
+    const clearSite = (frame, halfW, halfL) => {
+      frame.updateMatrix();
+      for (let x = -halfW; x <= halfW; x += 3.5) for (let z = -halfL; z <= halfL; z += 4){
+        const v = new THREE.Vector3(x, 0, z).applyMatrix4(frame.matrix);
+        for (let j = 0; j < N; j++) if ((T.S[j].x - v.x)**2 + (T.S[j].z - v.z)**2 < (W/2 + 9)**2) return false;
+      }
+      return true;
+    };
+    const straight = i => { for (let o = -4; o <= 4; o++) if (Math.abs(T.CURV[(i+o+N)%N]) > .006) return false; return true; };
     for (let k = 0; k < 18; k++){
       const i = (N - 10 - k*8) % N;
       const pit = frameAt(i, W/2+RUN+8, 0);
       const b = new THREE.Mesh(new THREE.BoxGeometry(12, 9, 32), pitMat); b.position.y = 4.5; b.castShadow = b.receiveShadow = true; pit.add(b);
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.5, 30), glass); w.position.set(-6.05, 6.5, 0); pit.add(w);
       const door = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 26), new THREE.MeshStandardMaterial({color: 0x2a2a2e})); door.position.set(-6.05, 2, 0); pit.add(door);
-      G.add(pit);
+      if (straight(i) && clearSite(pit, 6, 16)) G.add(pit);
       if (k < 12){
         const st = frameAt(i, -(W/2+RUN+6), 0);
         for (let r = 0; r < 6; r++){
@@ -658,7 +668,8 @@ function renderTrack(T){
           step.position.set(-r*2.2, 0.55*(r+1), 0); step.rotation.y = Math.PI; st.add(step);
         }
         const rf = new THREE.Mesh(new THREE.BoxGeometry(15, 0.4, 33), roof); rf.position.set(-5.5, 10, 0); rf.rotation.z = 0.08; st.add(rf);
-        G.add(st);
+        const probe = frameAt(i, -(W/2+RUN+11), 0);
+        if (straight(i) && clearSite(probe, 7, 16)) G.add(st);
       }
     }
   }
@@ -1286,12 +1297,18 @@ const MODES = [
 const SECOND_NUM = {'Ferrari':44,'Red Bull':6,'McLaren':81,'Mercedes':12,'Aston Martin':18,'Alpine':43,'Williams':55,'Racing Bulls':41,'Haas':87,'Sauber':5};
 let mode = MODES[0];
 const race = {bots: [], goAt: 0, started: false, over: false, order: []};
-const PIT = {from: 150, to: 8, limit: 22};
+const PIT = {from: 150, to: 6, step: 11, limit: 22};
 
 // пит-лейн лежит справа от стартовой прямой
 const inPitRange = i => i >= T.N - PIT.from && i <= T.N - PIT.to;
 const laneLat = () => T.W/2 + 9.5, boxLat = () => T.W/2 + 15;
-const boxIndex = k => T.N - 22 - k*11;
+const boxIndex = k => T.N - 14 - k*PIT.step;
+function fitPitLane(){
+  let free = 1;                                        // сколько точек перед финишем идут без поворотов
+  while (free < 155 && Math.abs(T.CURV[T.N - free]) < .008) free++;
+  PIT.from = Math.max(68, Math.min(150, free - 2));
+  PIT.step = Math.max(5, Math.min(11, Math.floor((PIT.from - 22) / 9)));
+}
 function trackPoint(i, lat, out = new THREE.Vector3()){ i = ((i % T.N) + T.N) % T.N; return out.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat); }
 const yawAt = i => Math.atan2(-T.DIR[i].x, -T.DIR[i].z);
 
@@ -1311,6 +1328,7 @@ function mechanic(t){
   return g;
 }
 function buildPits(){
+  fitPitLane();
   if (pitGroup){ scene.remove(pitGroup); pitGroup.traverse(o => o.geometry?.dispose()); }
   pitGroup = new THREE.Group(); crews = [];
   const lane = new THREE.MeshStandardMaterial({color: 0x45464c, roughness: .9, side: THREE.DoubleSide});
