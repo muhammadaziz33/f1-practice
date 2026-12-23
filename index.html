@@ -57,7 +57,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1542';
+const BUILD = '1223-1549';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -80,7 +80,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1542</div>
+  <div class="credit">Версия 1223-1549</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -209,9 +209,19 @@ function addDriver(t, car){
     }
   };
   const hm = helmet(t); hm.position.set(0, .82, .03); d.add(hm);
+  // ноги: полулёжа, как в настоящем болиде — бёдра, колени вверх, ботинки на педалях в носу
+  const legs = [];
+  for (const k of [-1, 1]){
+    const hip = new THREE.Vector3(k*.1, .50, .05), knee = new THREE.Vector3(k*.11, .52, -.5), foot = new THREE.Vector3(k*.09, .36, -1.05);
+    const thigh = bone(.08, sleeve), shin = bone(.06, sleeve);
+    between(thigh, hip, knee); between(shin, knee, foot);
+    const cap = part(new THREE.SphereGeometry(.068, 10, 8), sleeve, knee.x, knee.y, knee.z);
+    const shoe = part(new THREE.BoxGeometry(.11, .1, .2), glove, foot.x, foot.y, foot.z - .06);
+    legs.push(thigh, shin, cap, shoe);
+  }
   car.add(d);
   // из кокпита видны только предплечья и кисти, чтобы шлем и плечи не закрывали обзор
-  const near = new Set(arms.flatMap(a => [a.fore, a.hand, a.elbow, a.thumb]));
+  const near = new Set([...arms.flatMap(a => [a.fore, a.hand, a.elbow, a.thumb]), ...legs]);
   const view = cockpit => { for (const m of d.children) m.visible = !cockpit || near.has(m); };
   d.userData = {pose, view};
   return d;
