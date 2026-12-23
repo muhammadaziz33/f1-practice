@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-0033';
+const BUILD = '1224-0039';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-0033</div>
+  <div class="credit">Версия 1224-0039</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Яс Марина: «Yas Marina Circuit Abu Dhabi 2021», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
@@ -184,7 +184,7 @@ const TEAM_FILES = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclare
 const TEAM_GLB = {}, teamAsked = {};
 function loadTeamCar(name){
   const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
-  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=5`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
+  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=7`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); teamAsked[name] = null; done(null); }));
 }
 // модели GT3 (скачаны пользователем): показываются снаружи, из кокпита остаётся свой салон
@@ -1207,22 +1207,9 @@ function teamCar(t, car, wheelScreen = true){
     car.updateMatrixWorld(true);
     steer = new THREE.Group(); sw.getWorldPosition(steer.position); car.worldToLocal(steer.position);
     car.add(steer); steer.attach(sw);
-    if (wheelScreen && !(t.name === 'Ferrari' && cleanWheel(steer))) dressTeamWheel(car, steer);
+    if (wheelScreen) dressTeamWheel(car, steer);
   }
   return {wheels, steer};
-}
-// руль модели Ferrari при сжатии сильно помялся: вместо него ставим наш чёткий руль с кнопками
-function cleanWheel(steer){
-  const root = carModel(false)?.clone(true); if (!root) return false;
-  root.rotation.y = Math.PI; root.updateMatrixWorld(true);
-  const sw = root.getObjectByName('steer'); if (!sw) return false;
-  const carbon = new THREE.MeshStandardMaterial({color: 0x17171a, roughness: .45, metalness: .35});
-  sw.traverse(o => { if (o.isMesh) o.material = carbon; });
-  const q = sw.getWorldQuaternion(new THREE.Quaternion()), k = sw.getWorldScale(new THREE.Vector3());
-  steer.clear(); steer.add(sw);
-  sw.position.set(0, 0, 0); sw.quaternion.copy(q); sw.scale.copy(k);
-  dressWheel(steer);
-  return true;
 }
 // у рулей командных моделей есть свой нарисованный экран: живой дисплей и шифт-лайт ставим прямо поверх него
 // кокпит из самой модели GT3: где глаза пилота, центр руля и дисплей (в координатах модели, м)
