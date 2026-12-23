@@ -18,6 +18,8 @@
   #info{right:12px;bottom:128px;font-size:13px;white-space:pre;text-align:right}
   #drs{right:146px;bottom:12px;font-weight:800;font-size:16px}
   #rescue{position:fixed;top:92px;left:50%;transform:translateX(-50%);display:none;border:0;border-radius:12px;background:#e10600;color:#fff;font-weight:800;font-size:16px;padding:12px 18px;white-space:nowrap;cursor:pointer;touch-action:none}
+  #flag{position:fixed;top:146px;left:50%;transform:translateX(-50%);display:none;border-radius:8px;padding:7px 16px;font-weight:800;font-size:15px;white-space:nowrap;pointer-events:none}
+  #flag.yellow{background:#ffd400;color:#111}#flag.red{background:#d40000;color:#fff}
   #msg{top:12px;left:50%;transform:translateX(-50%);font-size:17px;font-weight:700;display:none;text-align:center}
   #map{position:fixed;top:12px;right:12px;width:150px;height:150px;pointer-events:none;background:rgba(12,12,16,.55);border-radius:10px}
   #menu{position:fixed;inset:0;background:rgba(8,9,12,.9);display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 14px;box-sizing:border-box;overflow:auto}
@@ -33,7 +35,7 @@
   #go{font-size:20px;font-weight:800;padding:12px 44px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer;margin-top:4px}
   #results{position:fixed;left:0;right:0;bottom:0;max-height:46%;overflow:auto;padding:8px 0 14px;background:rgba(8,9,12,.82);display:none;flex-direction:column;align-items:center;gap:6px;z-index:5;touch-action:pan-y}
   #results h2{margin:0}
-  body.podium #rescue, body.podium .panel, body.podium #map, body.podium .touch{display:none !important}
+  body.podium #flag, body.podium #rescue, body.podium .panel, body.podium #map, body.podium .touch{display:none !important}
   #results pre{flex:none;font-size:13px;line-height:1.45;margin:0}
   #toMenu{flex:none;font-size:17px;font-weight:800;padding:10px 34px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer}
   .credit{font-size:11px;opacity:.4}
@@ -86,6 +88,7 @@
 <body>
 <div id="lap" class="panel"></div>
 <div id="msg" class="panel"></div>
+<div id="flag"></div>
 <button id="rescue">↺ Вернуться на трассу</button>
 <div id="info" class="panel"></div>
 <div id="drs" class="panel">DRS</div>
@@ -97,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-2055';
+const BUILD = '1223-2114';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -123,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-2055</div>
+  <div class="credit">Версия 1223-2114</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -1841,6 +1844,7 @@ function damage(impact, fwd, dir = fwd){
   if (impact < 3 || now < (st.hitUntil || 0)) return;
   st.hitUntil = now + 500;
   st.crashAt = now;
+  if (impact >= RED_HIT) retire(); else if (impact > 10) yellowFlag();
   const d = st.dmg, k = impact - 2;
   const nose = {x: -Math.sin(st.yaw), z: -Math.cos(st.yaw)}, len = Math.hypot(dir.x, dir.z) || 1;
   const f = (dir.x*nose.x + dir.z*nose.z)/len, r = (dir.x*-nose.z + dir.z*nose.x)/len;   // спереди/сзади и справа/слева
@@ -1856,7 +1860,8 @@ function damage(impact, fwd, dir = fwd){
   }
   d.side = r >= 0 ? 1 : -1;
   for (let n = 0; n < 6; n++) emitSparks(car.localToWorld(new THREE.Vector3((Math.random() - .5)*1.6, .2, front ? -2.6 : rear ? 2.6 : 0)), fwd, Math.abs(st.speed) + 12);
-  flash(msg.length ? msg.join(' ') + ' Заезжай в боксы' : 'Удар! Есть повреждения', '#ff5050');
+  if (st.out) msg.splice(0, msg.length, 'Тяжёлая авария!');
+  flash(msg.length ? msg.join(' ') + (st.out ? '' : ' Заезжай в боксы') : 'Удар! Есть повреждения', '#ff5050');
 }
 // обломки: летят, кувыркаются и остаются лежать
 const flung = {front: false, rear: false}, debris = [];
@@ -2146,6 +2151,31 @@ function drawMapBase(T){
   const [sx, sy] = mapTf(T.S[0]); g.fillStyle = '#fff'; g.fillRect(sx-5, sy-5, 10, 10);
 }
 // кнопка видна после аварии, при развороте и когда машина застряла вне асфальта
+const RED_HIT = 30;      // такой удар (м/с в препятствие) — сход и красный флаг
+let yellowUntil = 0;
+const yellowFlag = (ms = 6000) => { yellowUntil = Math.max(yellowUntil, performance.now() + ms); };
+function retire(){
+  if (st.out) return;
+  st.out = true; st.outAt = performance.now(); st.frozen = true; st.drs = false;
+}
+function resetFlags(){ yellowUntil = 0; st.out = st.outShown = false; st.frozen = false; $('flag').style.display = 'none'; }
+function showRetired(){
+  st.outShown = true;
+  const all = mode.laps ? standings().sort((a, b) => !!a.me - !!b.me) : [];
+  $('resTitle').textContent = 'Красный флаг · ты выбыл из гонки';
+  $('resList').textContent = all.length
+    ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${(pilot(e)[0] || '').padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n')
+    : 'Машина разбита. Начни заново из меню.';
+  $('results').style.display = 'flex';
+}
+function showFlag(){
+  const now = performance.now(), el = $('flag');
+  if (!st.out && !st.pit && (st.loose || (st.surface !== 'asphalt' && Math.abs(st.speed) < 3 && st.lapStart != null))) yellowFlag(1500);
+  const type = st.out ? 'red' : now < yellowUntil ? 'yellow' : '';
+  el.className = type; el.style.display = type ? 'block' : 'none';
+  if (type) el.textContent = type === 'red' ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
+  if (st.out && !st.outShown && now - st.outAt > 3500) showRetired();
+}
 function showRescue(){
   const stuck = st.surface !== 'asphalt' && Math.abs(st.speed) < 10;
   const hurt = performance.now() - (st.crashAt || -1e9) < 8000;
@@ -2158,6 +2188,7 @@ $('rescue').addEventListener('pointerdown', e => {
 });
 function hud(){
   showRescue();
+  showFlag();
   const kmh = Math.round(Math.abs(st.speed) * 3.6);
   $('kmh').textContent = kmh;
   $('gear').textContent = gearInfo.gear;
@@ -2387,6 +2418,7 @@ function hurtBot(b, impact){
   const now = performance.now();
   if (impact < 4 || now < b.hitUntil || b.finish != null) return;
   b.hitUntil = now + 800;
+  if (impact >= 9) yellowFlag();
   b.dmg = Math.min(1, b.dmg + (impact - 3) * .06);
   if (b.group.position.distanceToSquared(camera.position) < 80**2)
     for (let n = 0; n < 4; n++) emitSparks(b.group.localToWorld(new THREE.Vector3((Math.random() - .5) * 1.6, .1, -2.6)),
@@ -2487,6 +2519,7 @@ function updateBot(b, dt, now){
   if (!race.started){ placeBot(b); return; }
   const i = indexAt(b.d), W = T.W, lap = Math.floor(b.d / T.total) + 1;
   let target = race.profile[i] * b.skill * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
+  if (st.out) target = 0; else if (now < yellowUntil) target *= .6;
   // пит-стоп соперника
   if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && rel(i) >= -PIT.from - 20 && rel(i) < -PIT.from + 10) b.pit = 1;
   if (b.pit){
@@ -2572,7 +2605,7 @@ function updateRace(dt){
   });
   // финиш
   const leaderDone = race.bots.some(b => b.finish != null);
-  if (race.started && st.finish == null && (st.lap > mode.laps || (leaderDone && st.lap > (st.lapAtLeader ??= st.lap)))){
+  if (race.started && !st.out && st.finish == null && (st.lap > mode.laps || (leaderDone && st.lap > (st.lapAtLeader ??= st.lap)))){
     st.finish = now; showResults();
   }
 }
@@ -2925,7 +2958,7 @@ $('go').onclick = async () => {
   releaseAll();
   Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: freshDmg(), loose: null, air: null, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
-  clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
+  resetFlags(); clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
