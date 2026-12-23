@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1835';
+const BUILD = '1223-1839';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1835</div>
+  <div class="credit">Версия 1223-1839</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -1519,15 +1519,57 @@ const input = () => st.frozen || st.pit ? {gas: 0, brk: 0, steer: 0} : ({
 
 // ======================= ЗВУК =======================
 let audio = null, muted = false;
+// звук мотора синтезируется: у «Формулы» V6 турбо — высокий и резкий, у LMP1 — низкий и глухой с воем гибрида
+const ENGINES = {
+  f1:  {idle: 5000, top: 12000, div: 20, wave: [1, .75, .9, .5, .45, .3, .25, .18, .12, .08], cut: [1400, 3800], drive: 3.2, sub: .25,
+        noise: .05, turbo: [2200, 5200, .016], hybrid: [900, 2400, .006], vol: .05},
+  lmp: {idle: 3800, top: 8500, div: 30, wave: [1, .9, .35, .5, .12, .2, .06, .08], cut: [550, 1700], drive: 2.2, sub: .45,
+        noise: .11, turbo: [1100, 3000, .011], hybrid: [600, 3200, .024], vol: .075},
+};
 function startSound(){
   if (audio) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1600; g.gain.value = 0;
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(ctx.destination); o1.start(); o2.start();
-    audio = {ctx, o1, o2, f, g};
+    const osc = (type, to) => { const o = ctx.createOscillator(); o.type = type; o.connect(to); o.start(); return o; };
+    const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const out = gain(0, ctx.destination);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2; f.connect(out);
+    const shaper = ctx.createWaveShaper(); shaper.connect(f);
+    const bus = gain(.55, shaper);
+    const o1 = osc('sine', bus), o2 = osc('sine', gain(.5, bus)), sub = ctx.createOscillator(), subG = gain(.3, bus);
+    sub.type = 'sine'; sub.connect(subG); sub.start();
+    // шум выхлопа
+    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const band = ctx.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = .8;
+    const noiseG = gain(0, f); src.connect(band); band.connect(noiseG); src.start();
+    // свист турбины и вой гибридной системы — мимо искажения, чтобы оставались чистыми
+    const turboG = gain(0, out), turbo = osc('sine', turboG), hybridG = gain(0, out), hybrid = osc('triangle', hybridG);
+    audio = {ctx, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, kind: null, gear: null, shift: 0};
   } catch(e){}
+}
+function engineSound(gas, brk){
+  const A = audio, kind = isLmp ? 'lmp' : 'f1', E = ENGINES[kind], now = A.ctx.currentTime;
+  if (A.kind !== kind){
+    A.kind = kind;
+    const imag = new Float32Array(E.wave.length + 1); E.wave.forEach((v, i) => imag[i+1] = v);
+    const wave = A.ctx.createPeriodicWave(new Float32Array(imag.length), imag);
+    A.o1.setPeriodicWave(wave); A.o2.setPeriodicWave(wave);
+    A.shaper.curve = Float32Array.from({length: 512}, (_, i) => Math.tanh((i/255.5 - 1)*E.drive));
+    A.subG.gain.value = E.sub;
+  }
+  if (gearInfo.gear !== A.gear){ if (+gearInfo.gear > +A.gear) A.shift = now + .07; A.gear = gearInfo.gear; }   // щелчок переключения
+  const av = Math.abs(st.speed), r = av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
+  const freq = (E.idle + r*(E.top - E.idle)) / E.div, k = Math.min(1, av/90);
+  const set = (param, v, t = .03) => param.setTargetAtTime(v, now, t);
+  set(A.o1.frequency, freq, .015); set(A.o2.frequency, freq*.5 + 1.5, .015); set(A.sub.frequency, freq*.25, .02);
+  set(A.f.frequency, E.cut[0] + (E.cut[1] - E.cut[0])*(gas ? .55 + r*.45 : r*.35), .05);
+  set(A.band.frequency, freq*3); set(A.noiseG.gain, E.noise*(gas ? 1 : .5 + (brk ? .3 : 0)), .05);
+  set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
+  set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, (st.ersOn || (brk && av > 10)) ? E.hybrid[2]*(.4 + k) : 0, .06);
+  const vol = muted || !st.running ? 0 : E.vol*(gas ? 1 : .6)*(now < A.shift ? .3 : 1);
+  set(A.g.gain, vol, .012);
 }
 function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
 
@@ -1664,13 +1706,7 @@ function step(dt){
   let g = 1; while (g < 8 && av > GEARS[g]) g++;
   const lo = GEARS[g-1], hi = GEARS[g];
   gearInfo = {gear: st.speed < -0.3 ? 'R' : av < 0.5 ? 'N' : String(g), rpm: THREE.MathUtils.clamp(0.35 + 0.65*(av - lo)/(hi - lo), 0, 1)};
-  if (audio){
-    const f = 60 + gearInfo.rpm * 220 * (av < 0.5 ? 0.4 : 1);
-    audio.o1.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.03);
-    audio.o2.frequency.setTargetAtTime(f * 0.501, audio.ctx.currentTime, 0.03);
-    audio.f.frequency.setTargetAtTime(600 + gas * 2200, audio.ctx.currentTime, 0.05);
-    audio.g.gain.setTargetAtTime(muted || !st.running ? 0 : 0.035 + gas * 0.03, audio.ctx.currentTime, 0.05);
-  }
+  if (audio) engineSound(gas, brk);
 
   // визуал
   car.position.copy(st.pos); car.position.y += st.lift || 0;
@@ -2605,7 +2641,7 @@ function frame(now){
   showFps(now);
   requestAnimationFrame(frame);
 }
-window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
