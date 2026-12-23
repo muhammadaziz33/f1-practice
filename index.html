@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1916';
+const BUILD = '1223-1926';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1916</div>
+  <div class="credit">Версия 1223-1926</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -193,26 +193,26 @@ const SCHEMES = {
 };
 // сломанное крыло: карбоновая часть передка тоже пропадает
 function breakableCarbon(base, mesh, car){
-  const broken = (car.userData.broken ||= {value: 0}), m = base.clone();
+  const broken = (car.userData.broken ||= {value: 0}), rearOff = (car.userData.rearOff ||= {value: 0}), m = base.clone();
   const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert().multiply(mesh.matrixWorld);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken});
+    Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken, uRear: rearOff});
     sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uBroken;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\n if (uBroken > .5 && vCar.z < -2.2 && abs(vCar.x) > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard;');
+    sh.fragmentShader = 'uniform float uBroken, uRear;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n if (uRear > .5 && vCar.z > 2.05 && vCar.y > .58) discard;\n if (uBroken > .5 && vCar.z < -2.2 && abs(vCar.x) > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard;');
   };
   m.customProgramCacheKey = () => 'breakable-carbon';
   return m;
 }
 function liveryMat(t, mesh, car){
-  const broken = (car.userData.broken ||= {value: 0});
+  const broken = (car.userData.broken ||= {value: 0}), rearOff = (car.userData.rearOff ||= {value: 0});
   const m = new THREE.MeshPhysicalMaterial({color: 0xffffff, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08});
   const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert().multiply(mesh.matrixWorld);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, {uP: {value: new THREE.Color(t.p)}, uS: {value: new THREE.Color(t.s)}, uA: {value: new THREE.Color(t.a)}, uToCar: {value: toCar}, uBroken: broken});
+    Object.assign(sh.uniforms, {uP: {value: new THREE.Color(t.p)}, uS: {value: new THREE.Color(t.s)}, uA: {value: new THREE.Color(t.a)}, uToCar: {value: toCar}, uBroken: broken, uRear: rearOff});
     sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uBroken;\nuniform vec3 uP, uS, uA;\nvarying vec3 vCar;\nbool stripe(float v, float a, float b){ return v > a && v < b; }\n' +
-      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float y = vCar.y, z = vCar.z, ax = abs(vCar.x); vec3 P = uP, S = uS, A = uA; vec3 c = P; if (uBroken > .5 && z < -2.2 && ax > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard; ' + (SCHEMES[t.name] || '') + ' diffuseColor.rgb *= c; }');
+    sh.fragmentShader = 'uniform float uBroken, uRear;\nuniform vec3 uP, uS, uA;\nvarying vec3 vCar;\nbool stripe(float v, float a, float b){ return v > a && v < b; }\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float y = vCar.y, z = vCar.z, ax = abs(vCar.x); vec3 P = uP, S = uS, A = uA; vec3 c = P; if (uRear > .5 && z > 2.05 && y > .58) discard; if (uBroken > .5 && z < -2.2 && ax > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard; ' + (SCHEMES[t.name] || '') + ' diffuseColor.rgb *= c; }');
   };
   m.customProgramCacheKey = () => 'livery-' + t.name;
   return m;
@@ -1128,6 +1128,22 @@ function glbLmp(t, compound, car){
     label(t.name.toUpperCase(), .95, .15, k*.04, .95, .75, k*Math.PI/2, 0, undefined, '#' + (new THREE.Color(t.p).getHSL({}).l > .5 ? '141414' : 'ffffff'));
     label('KOMETA', .7, .12, k*.9, .4, .2, k*Math.PI/2);
   }
+  // то, что отлетает при аварии: передний бампер и заднее антикрыло
+  const broken = (car.userData.broken ||= {value: 0}), rearOff = (car.userData.rearOff ||= {value: 0});
+  car.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(car.matrixWorld).invert(), wheelsSet = new Set();
+  for (const w of wheels) w.g.traverse(o => wheelsSet.add(o));
+  car.traverse(o => {
+    if (!o.isMesh || wheelsSet.has(o)) return;
+    const m = o.material.clone(), toCar = inv.clone().multiply(o.matrixWorld);
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken, uRear: rearOff});
+      sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform float uBroken, uRear;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (uBroken > 1.5 && vCar.z < -1.98) discard;\n if (uRear > .5 && vCar.z > 2.3 && vCar.y > .82) discard;');
+    };
+    m.customProgramCacheKey = () => 'lmp-break';
+    o.material = m;
+  });
   return {wheels, canopy: root.getObjectByName('canopy'), splitter: root.getObjectByName('splitter')};
 }
 
@@ -1402,7 +1418,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
     flame.position.set(0, .34, 3.12); rain.position.set(0, .46, 2.9);
     const lmp = buildLmp(t, compound, car, discMat);
     const driver = addDriver(t, car);                // руки в перчатках на руле
-    car.userData = {driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, flap: new THREE.Object3D(), rain, flame, discMat};
+    car.userData = {broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   if (carModel(quality.cars === 0)){
@@ -1411,7 +1427,8 @@ function buildCar(t, compound = COMPOUNDS[1]){
     for (const c of [...car.children]) if (!keep.has(c)) car.remove(c);
     const glb = glbCar(t, compound, car, discMat);
     const driver = addDriver(t, car);
-    car.userData = {broken: car.userData.broken, driver, wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
+    const rearLabels = car.children.filter(o => o.isMesh && o.position.z > 2.1 && o.position.y > .58);
+    car.userData = {broken: car.userData.broken, rearOff: car.userData.rearOff, rearLabels, driver, wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   car.userData = {wheels, flap, rain, flame, discMat};
@@ -1449,12 +1466,12 @@ scene.add(SPARKS.pts);
 // ======================= СОСТОЯНИЕ =======================
 let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], compound = COMPOUNDS[1];
 const st = {slip: 0, spinT: 0, pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
-  last: null, best: null, tempF: 82, tempR: 82, ers: 1, dmg: {wing: 0, body: 0}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
+  last: null, best: null, tempF: 82, tempR: 82, ers: 1, dmg: {wing: 0, body: 0, rear: 0, axleF: 0, axleR: 0, side: 1}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
 const bestKey = () => 'f1p_best_' + trackDef.id + (isLmp ? '_lmp' : '');
 
 function placeAt(i, lat = 0){
   st.idx = i; st.pos.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat);
-  st.yaw = Math.atan2(-T.DIR[i].x, -T.DIR[i].z); st.speed = 0; st.prevLat = undefined; st.slip = 0; st.spinT = 0;
+  st.yaw = Math.atan2(-T.DIR[i].x, -T.DIR[i].z); st.speed = 0; st.prevLat = undefined; st.slip = 0; st.spinT = 0; st.loose = st.air = null;
 }
 function resetCar(){ st.slip = 0; st.spinT = 0; placeAt(nearest(T, st.pos, st.idx, 20)); }
 
@@ -1612,15 +1629,97 @@ function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', 
 const fmt = t => t == null ? '-:--.---' : `${Math.floor(t/60)}:${(t%60).toFixed(3).padStart(6, '0')}`;
 let gearInfo = {gear: 'N', rpm: 0};
 
-function damage(impact, fwd){
+const freshDmg = () => ({wing: 0, body: 0, rear: 0, axleF: 0, axleR: 0, side: 1});
+const hurtAmount = () => Math.max(st.dmg.wing, st.dmg.body, st.dmg.rear, st.dmg.axleF, st.dmg.axleR);
+// dir — мировой вектор от болида к тому, во что он влетел: по нему понятно, что ломается
+function damage(impact, fwd, dir = fwd){
   const now = performance.now();
   if (impact < 3 || now < (st.hitUntil || 0)) return;
-  st.hitUntil = now + 600;
-  const k = impact - 2;
-  st.dmg.wing = Math.min(1, st.dmg.wing + Math.min(.9, k * 0.06));
-  st.dmg.body = Math.min(1, st.dmg.body + Math.min(.35, k * 0.012));
-  for (let n = 0; n < 4; n++) emitSparks(car.localToWorld(new THREE.Vector3((Math.random() - .5) * 1.6, .1, -2.6)), fwd, st.speed + 20);
-  flash(st.dmg.wing > .5 ? 'Крыло сломано! Заезжай на пит-стоп' : 'Удар! Есть повреждения', '#ff5050');
+  st.hitUntil = now + 500;
+  const d = st.dmg, k = impact - 2;
+  const nose = {x: -Math.sin(st.yaw), z: -Math.cos(st.yaw)}, len = Math.hypot(dir.x, dir.z) || 1;
+  const f = (dir.x*nose.x + dir.z*nose.z)/len, r = (dir.x*-nose.z + dir.z*nose.x)/len;   // спереди/сзади и справа/слева
+  const front = f > .45, rear = f < -.45, msg = [];
+  d.body = Math.min(1, d.body + Math.min(.4, k*.015));
+  if (front){
+    d.wing = Math.min(1, d.wing + (impact > 10 ? 1 : k*.08));
+    if (d.wing > .85 && !flung.front){ flung.front = true; flyOff('front', impact, dir); msg.push(isLmp ? 'Отлетел передний бампер!' : 'Отлетело переднее крыло!'); }
+  }
+  if (rear){
+    d.rear = Math.min(1, d.rear + (impact > 10 ? 1 : k*.08));
+    if (d.rear > .85 && !flung.rear){ flung.rear = true; flyOff('rear', impact, dir); msg.push('Отлетело заднее крыло!'); }
+  }
+  const limit = front || rear ? 17 : 10;            // удар боком ломает ось легче
+  if (impact > limit){
+    const key = f >= 0 ? 'axleF' : 'axleR';
+    if (!d[key]){ d[key] = 1; d.side = r >= 0 ? 1 : -1; flyOff('shards', impact, dir); msg.push(key === 'axleF' ? 'Сломана передняя ось!' : 'Сломана задняя ось!'); }
+  }
+  for (let n = 0; n < 6; n++) emitSparks(car.localToWorld(new THREE.Vector3((Math.random() - .5)*1.6, .2, front ? -2.6 : rear ? 2.6 : 0)), fwd, Math.abs(st.speed) + 12);
+  flash(msg.length ? msg.join(' ') + ' Ползи в боксы' : 'Удар! Есть повреждения', '#ff5050');
+}
+// обломки: летят, кувыркаются и остаются лежать
+const flung = {front: false, rear: false}, debris = [];
+function flyOff(kind, impact, dir){
+  const paint = new THREE.MeshStandardMaterial({color: team.p, roughness: .4, metalness: .2});
+  const carbon = new THREE.MeshStandardMaterial({color: 0x161619, roughness: .5, metalness: .3});
+  const piece = (w, h, dp, mat, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const launch = (obj, x, y, z) => {
+    car.updateMatrixWorld(true);
+    obj.position.copy(car.localToWorld(new THREE.Vector3(x, y, z))); obj.rotation.y = car.rotation.y; scene.add(obj);
+    const out = obj.position.clone().sub(car.position).setY(0).normalize();
+    const v = out.multiplyScalar(3 + Math.random()*5 + impact*.12).add(new THREE.Vector3((Math.random()-.5)*7, 4 + Math.random()*3 + impact*.08, (Math.random()-.5)*7));
+    v.x -= (dir.x/(Math.hypot(dir.x, dir.z) || 1))*impact*.3; v.z -= (dir.z/(Math.hypot(dir.x, dir.z) || 1))*impact*.3;   // отлетают от препятствия вслед за машиной
+    debris.push({obj, v, spin: new THREE.Vector3((Math.random()-.5)*12, (Math.random()-.5)*9, (Math.random()-.5)*12), floor: car.position.y + .08, rest: false});
+  };
+  if (kind === 'front'){
+    const g = new THREE.Group(); piece(1.9, .09, .5, carbon, 0, 0, 0, g); piece(isLmp ? 1.5 : .5, isLmp ? .3 : .08, .42, paint, 0, .15, .12, g);
+    for (const k of [-1, 1]) piece(.05, .24, .5, paint, k*.95, .1, 0, g);
+    launch(g, 0, .25, -2.7);
+  } else if (kind === 'rear'){
+    const g = new THREE.Group(); piece(1.85, .06, .42, carbon, 0, 0, 0, g); piece(1.85, .05, .18, paint, 0, .1, .2, g);
+    for (const k of [-1, 1]) piece(.04, .36, .5, paint, k*.93, 0, .05, g);
+    launch(g, 0, isLmp ? 1.2 : .9, 2.7);
+  }
+  for (let i = 0; i < 7; i++){
+    const g = new THREE.Group(); piece(.1 + Math.random()*.25, .025, .08 + Math.random()*.2, Math.random() < .5 ? carbon : paint, 0, 0, 0, g);
+    launch(g, (Math.random()-.5)*1.6, .4, kind === 'front' ? -2.3 : kind === 'rear' ? 2.3 : (Math.random()-.5)*4);
+  }
+  while (debris.length > 60) scene.remove(debris.shift().obj);
+}
+function updateDebris(dt){
+  for (const p of debris){
+    if (p.rest) continue;
+    p.v.y -= 16*dt; p.obj.position.addScaledVector(p.v, dt);
+    p.obj.rotation.x += p.spin.x*dt; p.obj.rotation.y += p.spin.y*dt; p.obj.rotation.z += p.spin.z*dt;
+    if (p.obj.position.y < p.floor && p.v.y < 0){
+      p.obj.position.y = p.floor; p.v.y *= -.35; p.v.x *= .6; p.v.z *= .6; p.spin.multiplyScalar(.5);
+      if (p.v.length() < 1.5){ p.rest = true; p.obj.rotation.x = p.obj.rotation.z = 0; }
+    }
+  }
+}
+function clearDebris(){ for (const p of debris) scene.remove(p.obj); debris.length = 0; flung.front = flung.rear = false; }
+// болид потерял сцепление: дальше летит по инерции, нос крутится сам по себе
+function goLoose(angle, w){
+  if (st.pit) return;
+  st.loose = {a: angle, w: THREE.MathUtils.clamp((st.loose?.w || 0) + w, -9, 9)}; st.spinT = 1; st.drs = false;
+}
+// сильный удар: отскок от препятствия, вращение и подскок
+function crash(impact, fwd, dir){
+  const len = Math.hypot(dir.x, dir.z) || 1, nx = dir.x/len, nz = dir.z/len, sign = st.speed < 0 ? -1 : 1;
+  let vx = fwd.x*st.speed, vz = fwd.z*st.speed; const vn = vx*nx + vz*nz;
+  if (vn > 0){ vx -= nx*vn*1.4; vz -= nz*vn*1.4; }
+  const speed = Math.max(6, Math.hypot(vx, vz)*.75), angle = Math.atan2(-vx, -vz);
+  const twist = (fwd.x*sign*nz - fwd.z*sign*nx) > 0 ? 1 : -1;
+  st.speed = speed; goLoose(angle, twist*Math.min(8, 2.5 + impact*.2));
+  st.air = {y: 0, vy: Math.min(8, impact*.22), roll: 0, vr: twist*Math.min(4, impact*.1)};
+}
+function flyCar(dt){
+  const a = st.air; if (!a) return;
+  a.vy -= 16*dt; a.y += a.vy*dt; a.roll += a.vr*dt;
+  if (a.y <= 0){
+    a.y = 0; a.vy = a.vy < -3 ? -a.vy*.3 : 0; a.vr *= .4; a.roll *= Math.exp(-dt*14);
+    if (!a.vy && Math.abs(a.roll) < .01) st.air = null;
+  }
 }
 const tyreGrip = () => {
   const base = THREE.MathUtils.lerp(compound.grip, compound.wet, wx.w);
@@ -1636,12 +1735,6 @@ function heatTyres(dt, gas, brk){
 }
 // занос: на сухих шинах в дождь зад срывается, и его надо ловить рулём в обратную сторону
 function slide(dt, gas, brk, turn, surf){
-  if (st.spinT > 0){                                              // разворот: руль уже не помогает
-    const d = st.spinDir * Math.min(dt, st.spinT) * Math.PI*2 / 1.4;
-    st.spinT -= dt; st.yaw += d; st.slip += d; st.speed *= Math.exp(-1.6*dt);
-    if (st.spinT <= 0){ st.yaw -= st.slip; st.slip = 0; }
-    return;
-  }
   const wet = compound.rainTyre || st.pit ? 0 : wx.w, v = st.speed, hard = Math.abs(st.steer);
   if (wet > .1 && v > 14 && surf === 'asphalt'){
     // в повороте с газом или тормозом зад уходит наружу; на прямой под газом машина рыскает
@@ -1660,7 +1753,7 @@ function slide(dt, gas, brk, turn, surf){
   }
   st.slip *= Math.exp(-dt * (wet > .1 ? (a < .3 ? (gas ? 1.1 : 2.2) : .5) : 7));   // шины цепляются, траектория догоняет нос
   st.speed *= 1 - Math.min(.9, Math.abs(st.slip)) * .35 * dt;
-  if (Math.abs(st.slip) > .95 && v > 12){ st.spinT = 1.4; st.spinDir = Math.sign(st.slip); flash('Разворот!', '#ff4040'); }
+  if (Math.abs(st.slip) > .95 && v > 12){ goLoose(st.yaw - st.slip, Math.sign(st.slip)*Math.min(8, 3 + v/14)); flash('Разворот! Машину несёт', '#ff4040'); }
   else if (Math.abs(st.slip) > .22 && performance.now() > (st.warnAt || 0)){ st.warnAt = performance.now() + 2500; flash('Занос! Крути руль в обратную сторону', '#ffd400'); }
 }
 function step(dt){
@@ -1688,17 +1781,30 @@ function step(dt){
   heatTyres(dt, gas, brk);
   // повреждения: мотор и аэродинамика теряют эффективность
   if (acc > 0) acc *= (1 - st.dmg.body * 0.35) * Math.min(1, .25 + .75 * tyreGrip());
-  st.speed += acc * dt;
-  if (!gas && !brk && Math.abs(st.speed) < 0.3) st.speed = 0;
-  st.speed = Math.max(st.speed, -8);
+  if (st.loose){                                                  // педали не действуют, пока машину несёт
+    const rub = surf === 'gravel' ? 17 : surf === 'grass' ? 8 : 10 - 4*wx.w;
+    acc = 0; st.speed = Math.max(0, st.speed - rub*dt);
+  } else {
+    st.speed += acc * dt;
+    if (!gas && !brk && Math.abs(st.speed) < 0.3) st.speed = 0;
+    st.speed = Math.max(st.speed, st.dmg.axleF || st.dmg.axleR ? -4 : -8);
+    // со сломанной осью можно только ползти
+    const cap = st.dmg.axleR ? 24 : st.dmg.axleF ? 32 : 999;
+    if (st.speed > cap) st.speed = Math.max(cap, st.speed - 30*dt);
+  }
 
-  const grip = (1 - st.dmg.wing * 0.3) * tyreGrip() * (1 - st.wear * PHYS.wearLoss) * (surf === 'gravel' ? 0.35 : surf === 'grass' ? 0.55 : 1);
+  const grip = (1 - st.dmg.wing * 0.3) * (1 - st.dmg.rear * 0.25) * (1 - st.dmg.axleF * 0.4) * (1 - st.dmg.axleR * 0.25) * tyreGrip() * (1 - st.wear * PHYS.wearLoss) * (surf === 'gravel' ? 0.35 : surf === 'grass' ? 0.55 : 1);
   const aLat = (PHYS.gripBase + PHYS.gripAero * av * av) * grip;
   const yawRate = Math.min(PHYS.maxYaw, aLat / Math.max(av, 1)) * Math.min(av / 6, 1);
-  const turn = -st.steer * yawRate * Math.sign(st.speed) * dt;
-  st.yaw += turn;
+  // сломанная ось тянет в сторону и заставляет машину вилять
+  const pull = Math.min(1, av/25) * Math.sign(st.speed) * dt * (-st.dmg.axleF*st.dmg.side*.22 + st.dmg.axleR*Math.sin(performance.now()/130)*.45);
+  const turn = st.loose ? 0 : -st.steer * yawRate * Math.sign(st.speed) * dt;
+  st.yaw += turn + (st.loose ? 0 : pull);
   st.wear = Math.min(1, st.wear + (PHYS.wearRate + Math.abs(st.steer) * av * 0.000015) * compound.wear * dt);
-  slide(dt, gas, brk, turn, surf);
+  if (st.loose){
+    const l = st.loose; st.yaw += l.w*dt; l.w *= Math.exp(-dt*(st.speed > 8 ? 1.1 : 3)); st.slip = st.yaw - l.a;
+    if (st.speed < 1.2 && Math.abs(l.w) < .8){ st.loose = null; st.spinT = 0; st.slip = 0; st.speed = 0; }
+  } else slide(dt, gas, brk, turn, surf);
 
   // машина смотрит по st.yaw, а летит по st.yaw - st.slip
   const fwd = new THREE.Vector3(-Math.sin(st.yaw - st.slip), 0, -Math.cos(st.yaw - st.slip));
@@ -1719,7 +1825,9 @@ function step(dt){
     if (inside ? lat < limit : lat > limit){
       st.pos.addScaledVector(right, limit - lat);
       const along = fwd.dot(T.DIR[i]), hit = Math.sqrt(Math.max(0, 1 - along*along));
-      damage(Math.abs(st.speed) * hit, fwd); st.speed *= 1 - Math.min(.8, hit);
+      const impact = Math.abs(st.speed) * hit, dir = right.clone().multiplyScalar(inside ? -1 : 1);
+      damage(impact, fwd, dir);
+      if (impact > 14 || st.loose) crash(impact, fwd, dir); else st.speed *= 1 - Math.min(.8, hit);
       lat = limit;
     }
   }
@@ -1735,9 +1843,14 @@ function step(dt){
   if (Math.abs(lat) > wall){
     st.pos.addScaledVector(right, Math.sign(lat)*wall - lat);
     const along = fwd.dot(T.DIR[i]), hit = Math.sqrt(Math.max(0, 1 - along*along));
-    damage(Math.abs(st.speed) * hit, fwd);
-    st.speed *= 1 - Math.min(0.9, hit * 1.5 + 0.1);
-    st.yaw = THREE.MathUtils.lerp(st.yaw, st.yaw + (along >= 0 ? 1 : -1) * -Math.sign(lat) * 0.2, 1);
+    const impact = Math.abs(st.speed) * hit, dir = right.clone().multiplyScalar(Math.sign(lat));
+    damage(impact, fwd, dir);
+    if (impact > 14 || (st.loose && impact > 3)) crash(impact, fwd, dir);
+    else if (st.loose) st.loose.a = Math.atan2(-T.DIR[i].x*Math.sign(along || 1), -T.DIR[i].z*Math.sign(along || 1));
+    else {
+      st.speed *= 1 - Math.min(0.9, hit * 1.5 + 0.1);
+      st.yaw += (along >= 0 ? 1 : -1) * -Math.sign(lat) * 0.2;
+    }
   }
   st.pos.y = THREE.MathUtils.lerp(a.y, b.y, t);
   const pitch = Math.atan2(b.y - a.y, seg) * fwd.dot(T.DIR[i]);
@@ -1776,17 +1889,27 @@ function step(dt){
   if (audio) engineSound(gas, brk);
 
   // визуал
-  car.position.copy(st.pos); car.position.y += st.lift || 0;
+  flyCar(dt); updateDebris(dt);
+  car.position.copy(st.pos); car.position.y += (st.lift || 0) + (st.air?.y || 0);
   st.dive = (st.dive || 0) + (THREE.MathUtils.clamp(acc / 2500, -0.012, 0.006) - (st.dive || 0)) * Math.min(1, dt * 8);
-  car.rotation.set(pitch + st.dive, st.yaw, -st.steer * Math.min(av / 90, 1) * 0.02, 'YXZ');
+  car.rotation.set(pitch + st.dive - st.dmg.axleF*.035 + st.dmg.axleR*.03, st.yaw, -st.steer * Math.min(av / 90, 1) * 0.02 + (st.air?.roll || 0) + (st.dmg.axleF + st.dmg.axleR)*st.dmg.side*-.035, 'YXZ');
   for (const w of car.userData.wheels){
     w.spin.rotation.x -= st.speed * dt / 0.36;
     if (w.front) w.g.rotation.y = -st.steer * 0.3;
+    // сломанная ось: колёса заваливаются и проседают
+    const broke = w.front ? st.dmg.axleF : st.dmg.axleR, out = Math.sign(w.g.position.x) || 1, worse = out === st.dmg.side ? 1 : .5;
+    w.base ||= w.g.position.clone();
+    w.g.position.set(w.base.x + out*.2*broke*worse, w.base.y - .07*broke*worse, w.base.z);
+    w.g.rotation.z = out*.62*broke*worse;
+    if (broke && !w.front) w.g.rotation.y = -out*.16*worse; else if (broke) w.g.rotation.y += st.dmg.side*.2;
+    else if (!w.front) w.g.rotation.y = 0;
   }
   if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * 1.4;
   if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * 1.4, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
   updateWheel();
   if (car.userData.broken) car.userData.broken.value = st.dmg.wing > .85 ? 2 : st.dmg.wing > .5 ? 1 : 0;
+  if (car.userData.rearOff) car.userData.rearOff.value = st.dmg.rear > .85 ? 1 : 0;
+  for (const o of car.userData.rearLabels || []) o.visible = st.dmg.rear <= .85;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.getObjectByName('shell').visible = st.cam === 1; car.userData.splitter.visible = st.dmg.wing <= .85; }
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
@@ -1985,13 +2108,13 @@ function playerPit(dt){
   if (p.phase === 'in'){
     const u = THREE.MathUtils.smootherstep(Math.min(1, p.t / 1.6), 0, 1);
     st.pos.lerpVectors(p.from, box, u); st.yaw = p.yaw + dy * u;
-    crews[k].busy = performance.now() + (st.dmg.wing > .15 || st.dmg.body > .15 ? 5400 : 3400);
+    crews[k].busy = performance.now() + (hurtAmount() > .15 ? 5400 : 3400);
     if (p.t >= 1.6){ p.phase = 'service'; p.t = 0; }
   } else if (p.phase === 'service'){
-    st.pos.copy(box); st.yaw = trackYaw; st.lift = p.t > .2 && p.t < (st.dmg.wing > .15 || st.dmg.body > .15 ? 4.2 : 2.2) ? .12 : 0;
+    st.pos.copy(box); st.yaw = trackYaw; st.lift = p.t > .2 && p.t < (hurtAmount() > .15 ? 4.2 : 2.2) ? .12 : 0;
     flash(`ПИТ-СТОП ${p.t.toFixed(1)} с · ставим «${st.nextTyre.name}»`, '#ffd400');
-    if (p.t >= 2.4 + (st.dmg.wing > .15 || st.dmg.body > .15 ? 2 : 0)){
-      st.dmg = {wing: 0, body: 0}; st.ers = Math.min(1, st.ers + .2);
+    if (p.t >= 2.4 + (hurtAmount() > .15 ? 2 : 0)){
+      st.dmg = freshDmg(); flung.front = flung.rear = false; st.ers = Math.min(1, st.ers + .2);
       compound = st.nextTyre; st.wear = 0; st.tempF = st.tempR = 82; setRings(car, compound);
       p.phase = 'out'; p.t = 0; flash('Вперёд!', '#2ecc40');
     }
@@ -2186,10 +2309,13 @@ function collide(){
     if (Math.abs(side) > 1.1 || Math.abs(ahead) < 3.5){
       // касание боками или наезд на стоящего — слабый удар, а не лобовой
       const soft = Math.abs(side) > 1.1 || Math.abs(st.speed) < 5;
-      damage(soft ? Math.min(closing * .25 + 2, 5) : closing * .9 + 2, new THREE.Vector3(f.x, 0, f.z)); hurtBot(b, soft ? 5 : closing + 3);
+      const hard = soft ? Math.min(closing * .25 + 2, 5) : closing * .9 + 2, to = new THREE.Vector3(dx, 0, dz), go = new THREE.Vector3(f.x, 0, f.z);
+      damage(hard, go, to); hurtBot(b, soft ? 5 : closing + 3); if (hard > 14) crash(hard, go, to);
       const push = (1.95 - Math.abs(side)) * (side > 0 ? -1 : 1);
       st.pos.x += r.x * push; st.pos.z += r.z * push; st.speed *= .995;
-    } else if (ahead > 0){ damage(st.speed - b.v + 2, new THREE.Vector3(f.x, 0, f.z)); hurtBot(b, st.speed - b.v + 2); st.speed = Math.min(st.speed, b.v * .9); b.v += 1.5; }
+    } else if (ahead > 0){
+      const hard = st.speed - b.v + 2, to = new THREE.Vector3(dx, 0, dz), go = new THREE.Vector3(f.x, 0, f.z);
+      damage(hard, go, to); hurtBot(b, hard); if (hard > 14) crash(hard, go, to); else st.speed = Math.min(st.speed, b.v * .9); b.v += 1.5; }
     else b.v = Math.min(b.v, Math.abs(st.speed) * .9);
   }
 }
@@ -2560,9 +2686,9 @@ $('go').onclick = () => {
   placeAt((T.N - 12) % T.N, -3);
   st.cam = prefs.cam;
   releaseAll();
-  Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
+  Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: freshDmg(), loose: null, air: null, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
-  clearPodium(); buildPits(); clearBots(); $('results').style.display = 'none';
+  clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
