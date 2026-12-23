@@ -189,15 +189,66 @@ function addDriver(t, car){
       a.hand.position.copy(hand); a.hand.rotation.z = angle;
     }
   };
-  part(new THREE.SphereGeometry(.14, 24, 18), gloss(t.a), 0, .82, .03).scale.set(1, 1, 1.1);
-  const band = part(new THREE.TorusGeometry(.137, .016, 8, 32), gloss(t.s), 0, .875, .03); band.rotation.x = Math.PI/2; band.scale.set(.93, 1.02, 1);
-  part(new THREE.SphereGeometry(.143, 24, 8, -Math.PI/2 - .95, 1.9, 1.3, .38), new THREE.MeshStandardMaterial({color: 0x0b0b0f, roughness: .05, metalness: .9}), 0, .82, .03).scale.set(1, 1, 1.1);
+  const hm = helmet(t); hm.position.set(0, .82, .03); d.add(hm);
   car.add(d);
   // из кокпита видны только предплечья и кисти, чтобы шлем и плечи не закрывали обзор
   const near = new Set(arms.flatMap(a => [a.fore, a.hand, a.elbow]));
   const view = cockpit => { for (const m of d.children) m.visible = !cockpit || near.has(m); };
   d.userData = {pose, view};
   return d;
+}
+// фигура человека: «Male body», ChickyNicky, CGTrader (поза и раскраска изменены)
+let MAN_GLB = null;
+{
+  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+  new GLTFLoader().setDRACOLoader(draco).load('man.glb?v=1', g => { MAN_GLB = g.scene; window.F1 && (window.F1.man = true); },
+    undefined, e => console.warn('man.glb не загрузилась', e));
+}
+// пилоты: номер → фамилия и два цвета шлема (расцветки свои, не копии настоящих шлемов)
+const PILOTS = {
+  16:['LECLERC',0xd40000,0xffffff], 44:['HAMILTON',0xffdd00,0x7a2cc4], 1:['VERSTAPPEN',0xff7a00,0x12205a], 6:['HADJAR',0x1f6fff,0xffffff],
+  4:['NORRIS',0xd8ff1f,0x101010], 81:['PIASTRI',0x1c57d9,0xffd400], 63:['RUSSELL',0x101010,0x00e0c6], 12:['ANTONELLI',0xffffff,0x1463ff],
+  14:['ALONSO',0x2a8cff,0xffd400], 18:['STROLL',0xffffff,0x00594a], 10:['GASLY',0x2f4bff,0xff3b3b], 43:['COLAPINTO',0x8fd3ff,0xffffff],
+  23:['ALBON',0xff5fb8,0x0b2a7a], 55:['SAINZ',0xe0102e,0xffd400], 30:['LAWSON',0x111111,0xff8a00], 41:['LINDBLAD',0x36c96b,0xffffff],
+  31:['OCON',0xff2e88,0x2244cc], 87:['BEARMAN',0x7a1fd1,0xffffff], 27:['HULKENBERG',0x39ff6a,0x111111], 5:['BORTOLETO',0x1fae4b,0xffe21f],
+};
+const pilot = t => PILOTS[t.num] || ['', t.a, t.s];
+// шлем: купол, полосы цвета пилота, визор и фамилия
+function helmet(t, r = .14){
+  const [name, c1, c2] = pilot(t), g = new THREE.Group();
+  const gloss = c => new THREE.MeshPhysicalMaterial({color: c, clearcoat: 1, roughness: .18, metalness: .1});
+  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
+  add(new THREE.SphereGeometry(r, 36, 24), gloss(c1)).scale.set(1, 1, 1.1);
+  const band = add(new THREE.TorusGeometry(r*.97, r*.11, 10, 40), gloss(c2)); band.rotation.x = Math.PI/2; band.position.y = r*.42; band.scale.set(.93, 1.02, 1);
+  add(new THREE.SphereGeometry(r*1.012, 36, 8, 0, Math.PI*2, 0, .42), gloss(c2)).scale.set(1, 1, 1.1);
+  add(new THREE.SphereGeometry(r*1.022, 36, 10, -Math.PI/2 - .95, 1.9, 1.3, .38), new THREE.MeshStandardMaterial({color: 0x0b0b0f, roughness: .05, metalness: .9})).scale.set(1, 1, 1.1);
+  for (const s of [-1, 1]){
+    const label = textPlane(name, r*1.9, r*.42, '#ffffff', '#111111');
+    label.position.set(s*(r*1.0), -r*.28, r*.05); label.rotation.y = s*Math.PI/2; g.add(label);
+  }
+  return g;
+}
+// человек в комбинезоне: pose = stand | work | win; смотрит в сторону -Z, рост 1.75 м
+function person(t, pose, withHelmet){
+  if (!MAN_GLB) return null;
+  const g = new THREE.Group(), src = MAN_GLB.getObjectByName(pose);
+  if (!src) return null;
+  const mats = {
+    suit: new THREE.MeshStandardMaterial({color: t.p, roughness: .75}), glove: new THREE.MeshStandardMaterial({color: t.a, roughness: .6}),
+    boot: new THREE.MeshStandardMaterial({color: 0x131316, roughness: .7}), skin: new THREE.MeshStandardMaterial({color: 0xb9835f, roughness: .7}),
+  };
+  // комбинезон: брюки темнее, белый пояс и полоса на груди
+  mats.suit.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vH = position.y;');
+    sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n if (vH < .98) diffuseColor.rgb *= .22; if ((vH > .98 && vH < 1.03) || (vH > 1.34 && vH < 1.37)) diffuseColor.rgb = vec3(.85);');
+  };
+  mats.suit.customProgramCacheKey = () => 'race-suit';
+  const body = src.clone(true);
+  body.traverse(o => { if (o.isMesh){ o.material = mats[(o.material.name || '').replace(/\.\d+$/, '')] || mats.suit; } });
+  body.rotation.y = Math.PI; g.add(body);                      // в модели лицо смотрит в +Z
+  if (withHelmet){ const h = helmet(t, .15); h.position.set(0, 1.66, -.02); g.add(h); }
+  return g;
 }
 function glbCar(t, compound, car, discMat){
   const root = CAR_GLB.clone(true);
@@ -1090,7 +1141,7 @@ function hud(){
   const sec = i => st.sectors[i] != null ? st.sectors[i].toFixed(3) : '--.---';
   if (mode.laps){
     const all = standings(), pos = all.findIndex(e => e.me) + 1, mate = all.findIndex(e => e.mate) + 1;
-    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${e.name} #${e.num}`).join('\n');
+    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${pilot(e)[0]} #${e.num}`).join('\n');
   } else $('lap').textContent = `${trackDef.name} · ${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`;
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
   $('info').textContent = `ERS ${Math.round(st.ers * 100)}%${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
@@ -1127,6 +1178,8 @@ const yawAt = i => Math.atan2(-T.DIR[i].x, -T.DIR[i].z);
 // ---------- механики ----------
 let pitGroup = null, crews = [];
 function mechanic(t){
+  const real = person(t, 'work');
+  if (real){ const h = new THREE.Mesh(new THREE.SphereGeometry(.15, 14, 10), new THREE.MeshStandardMaterial({color: t.a, roughness: .3})); h.position.set(0, 1.66, -.02); real.add(h); return real; }
   const g = new THREE.Group();
   const suit = new THREE.MeshStandardMaterial({color: t.p, roughness: .8}), dark = new THREE.MeshStandardMaterial({color: 0x17171b, roughness: .8});
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
@@ -1427,16 +1480,17 @@ function buildPodium(top){
     const [x, h, medal] = spots[n], t = TEAMS.find(v => v.name === e.name) || team;
     const stand = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 1.6), white); stand.position.set(x, h/2, 0); group.add(stand);
     const num = textPlane(String(n + 1), .7, Math.min(.6, h*.7), '#111111'); num.position.set(x, h/2, .81); group.add(num);
-    const man = mechanic(t); man.position.set(x, h, 0); man.rotation.y = Math.PI; group.add(man);   // лицом к камере
+    const who = {...t, num: e.num};
+    const man = person(who, 'win', true) || mechanic(t); man.position.set(x, h, 0); man.rotation.y = Math.PI; group.add(man);   // лицом к камере
     const gold = new THREE.MeshStandardMaterial({color: medal, metalness: 1, roughness: .25});
-    const cup = new THREE.Group(); cup.position.set(x + .42, h + 1.35, .28); group.add(cup);
+    const cup = new THREE.Group(); cup.position.set(x + .58, h + 1.98, .05); group.add(cup);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.19, .07, .3, 16, 1, true), gold); gold.side = THREE.DoubleSide; bowl.position.y = .22; cup.add(bowl);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .1, .16, 10), gold); cup.add(stem);
-    const name = textPlane(`${e.name.toUpperCase()} #${e.num}`, 2.1, .34, '#ffffff', hex(t.p)); name.position.set(x, h + 2.15, 0); group.add(name);
+    const name = textPlane(`${pilot(who)[0]} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
   });
   const back = new THREE.Mesh(new THREE.BoxGeometry(9, 4.6, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
   back.position.set(0, 2.3, -1.3); group.add(back);
-  const title = textPlane('ПОДИУМ', 4, .7, '#ffd400'); title.position.set(0, 4.05, -1.18); group.add(title);
+  const title = textPlane('ПОДИУМ', 4, .7, '#ffd400'); title.position.set(0, 4.35, -1.18); group.add(title);
   // конфетти
   const N = 500, pos = new Float32Array(N*3), col = new Float32Array(N*3), c = new THREE.Color();
   for (let k = 0; k < N; k++){
@@ -1470,7 +1524,7 @@ function updatePodium(dt){
 function showResults(){
   const all = standings(), me = all.findIndex(e => e.me) + 1;
   $('resTitle').textContent = `Финиш! Ты ${me}-й из ${all.length}`;
-  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n');
+  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${(pilot(e)[0] || '').padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n');
   $('results').style.display = 'flex';
   buildPodium(all.slice(0, 3));
 }
