@@ -84,7 +84,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1614';
+const BUILD = '1223-1629';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -109,7 +109,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="tilt">Руль: кнопки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1614</div>
+  <div class="credit">Версия 1223-1629</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -562,7 +562,8 @@ function ribbon(T, left, right, color, opts = {}){
 
 let trackGroup = null;
 function renderTrack(T){
-  if (trackGroup){ scene.remove(trackGroup); trackGroup.traverse(o => { o.geometry?.dispose(); }); }
+  fitPitLane();
+  if (trackGroup){ scene.remove(trackGroup); freeObject(trackGroup); }
   const G = trackGroup = new THREE.Group(), W = T.W, N = T.N;
   const off = (i, o, dy = 0) => T.S[i].clone().addScaledVector(T.RIGHT[i], o).add(new THREE.Vector3(0, dy, 0));
   const C = h => new THREE.Color(h);
@@ -590,14 +591,44 @@ function renderTrack(T){
     return v;
   };
   const runCol = i => T.HARD[i] > 0.012 ? gravel : (i%6<3 ? grass : grass2);
+  // кусок земли, который всё равно оказывается над асфальтом (склон от моста или соседнего участка), не рисуем
+  const overRoad = p => {
+    const cx = Math.floor(p.x/CELL), cz = Math.floor(p.z/CELL), R = (W/2 + .6)**2;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      for (const i of cells.get(`${cx+a},${cz+b}`) || []){ const q = T.S[i], dy = p.y - q.y; if (dy > .05 && dy < 14 && (q.x-p.x)**2 + (q.z-p.z)**2 < R) return true; }
+    return false;
+  };
+  const ground2 = (left, right, color) => ribbon(T, left, right, i => {
+    const j = (i+1) % N, a = left(i), b = right(i), c = left(j), d = right(j);
+    // быстрый отсев: если рядом нет дороги ниже верхней точки куска, проверять нечего
+    const top = Math.max(a.y, b.y, c.y, d.y);
+    const x0 = Math.min(a.x, b.x, c.x, d.x) - W, x1 = Math.max(a.x, b.x, c.x, d.x) + W, z0 = Math.min(a.z, b.z, c.z, d.z) - W, z1 = Math.max(a.z, b.z, c.z, d.z) + W;
+    let risky = false;
+    for (let cx = Math.floor(x0/CELL); cx <= Math.floor(x1/CELL) && !risky; cx++)
+      for (let cz = Math.floor(z0/CELL); cz <= Math.floor(z1/CELL) && !risky; cz++)
+        risky = (cells.get(`${cx},${cz}`) || []).some(k => { const q = T.S[k], gap = Math.abs(k - i);
+          return Math.min(gap, N - gap) > 7 && q.y < top - .05 && q.x > x0 + W/2 - 1 && q.x < x1 - W/2 + 1 && q.z > z0 + W/2 - 1 && q.z < z1 - W/2 + 1; });
+    if (!risky) return color(i);
+    // проверяем именно те два треугольника, из которых рисуется кусок
+    for (const [p0, p1, p2] of [[a, b, c], [b, d, c]])
+      for (let u = 0; u <= 1.001; u += .125) for (let v = 0; v <= 1.001 - u; v += .125){
+        const p = p0.clone().multiplyScalar(1 - u - v).addScaledVector(p1, u).addScaledVector(p2, v);
+        if (overRoad(p)) return null;
+      }
+    return color(i);
+  });
   const STRIPS = 5, step = RUN / STRIPS;
   for (const s of [-1, 1]) for (let k = 0; k < STRIPS; k++){
     const inner = s * (W/2 + k*step), outer = s * (W/2 + (k+1)*step);
-    G.add(ribbon(T, i => under(off(i, Math.min(inner, outer), -0.04)), i => under(off(i, Math.max(inner, outer), -0.04)), runCol));
+    G.add(ground2(i => under(off(i, Math.min(inner, outer), -0.04)), i => under(off(i, Math.max(inner, outer), -0.04)), runCol));
   }
   // склоны за отбойниками
-  G.add(ribbon(T, i => under(off(i, -W/2-RUN-90, -40)), i => under(off(i, -W/2-RUN, -0.06)), () => grass2));
-  G.add(ribbon(T, i => under(off(i, W/2+RUN, -0.06)), i => under(off(i, W/2+RUN+90, -40)), () => grass2));
+  const SLOPE = [0, 9, 18, 28, 40, 54, 70, 90];        // полосами, иначе склон перекидывается клином через соседнюю дорогу
+  for (const s of [-1, 1]) for (let k = 0; k < SLOPE.length - 1; k++){
+    const edge = d => i => under(off(i, s*(W/2 + RUN + d), -0.06 - 40*d/90));
+    const inner = edge(SLOPE[k]), outer = edge(SLOPE[k+1]);
+    G.add(ground2(s < 0 ? outer : inner, s < 0 ? inner : outer, () => grass2));
+  }
   // отбойники: отбойник-армко и шинные стены у гравия
   const armco = C(0xb8bcc2), tyre = C(0x1e4fb8), tyre2 = C(0xf0f0f0);
   const nearRoad = v => {
@@ -655,12 +686,12 @@ function renderTrack(T){
     };
     const straight = i => { for (let o = -4; o <= 4; o++) if (Math.abs(T.CURV[(i+o+N)%N]) > .006) return false; return true; };
     for (let k = 0; k < 18; k++){
-      const i = (N - 10 - k*8) % N;
-      const pit = frameAt(i, W/2+RUN+8, 0);
+      const i = (N - 10 - k*8) % N, gi = (N + PIT.ahead - 4 - k*8) % N;
+      const pit = frameAt(gi, W/2+RUN+8, 0);
       const b = new THREE.Mesh(new THREE.BoxGeometry(12, 9, 32), pitMat); b.position.y = 4.5; b.castShadow = b.receiveShadow = true; pit.add(b);
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.5, 30), glass); w.position.set(-6.05, 6.5, 0); pit.add(w);
       const door = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 26), new THREE.MeshStandardMaterial({color: 0x2a2a2e})); door.position.set(-6.05, 2, 0); pit.add(door);
-      if (straight(i) && clearSite(pit, 6, 16)) G.add(pit);
+      if (straight(gi) && clearSite(pit, 6, 16)) G.add(pit);
       if (k < 12){
         const st = frameAt(i, -(W/2+RUN+6), 0);
         for (let r = 0; r < 6; r++){
@@ -1021,13 +1052,20 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (!st.running) return;
   if (e.code === 'KeyE'){ press('drs'); if (inDRS(T, st.idx)) st.drs = !st.drs; }
-  if (e.code === 'KeyR') resetCar();
+  if (e.code === 'KeyR' && !st.frozen && !st.pit) resetCar();
   if (e.code === 'KeyC') st.cam = (st.cam+1) % 5;
   if (e.code === 'KeyM') toggleSound();
   if (e.code === 'KeyP') nextTyre();
   if (e.code === 'Escape') openMenu();
 });
 addEventListener('keyup', e => keys[e.code] = false);
+function releaseAll(){
+  for (const k in keys) keys[k] = false;
+  for (const k in touch) touch[k] = false;
+  document.querySelectorAll('.touch button.on').forEach(b => b.classList.remove('on'));
+}
+addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', releaseAll);
 document.querySelectorAll('.touch button').forEach(b => {
   const k = b.dataset.k;
   const on = e => { e.preventDefault(); touch[k] = true; b.classList.add('on');
@@ -1297,17 +1335,20 @@ const MODES = [
 const SECOND_NUM = {'Ferrari':44,'Red Bull':6,'McLaren':81,'Mercedes':12,'Aston Martin':18,'Alpine':43,'Williams':55,'Racing Bulls':41,'Haas':87,'Sauber':5};
 let mode = MODES[0];
 const race = {bots: [], goAt: 0, started: false, over: false, order: []};
-const PIT = {from: 150, to: 6, step: 11, limit: 22};
+const PIT = {from: 150, ahead: -6, step: 11, limit: 22};   // from — сколько точек до линии, ahead — после неё
 
 // пит-лейн лежит справа от стартовой прямой
-const inPitRange = i => i >= T.N - PIT.from && i <= T.N - PIT.to;
+const rel = i => { const r = ((i % T.N) + T.N) % T.N; return r > T.N/2 ? r - T.N : r; };   // точки относительно линии старта
+const inPitRange = i => rel(i) >= -PIT.from && rel(i) <= PIT.ahead;
 const laneLat = () => T.W/2 + 9.5, boxLat = () => T.W/2 + 15;
-const boxIndex = k => T.N - 14 - k*PIT.step;
+const boxIndex = k => (PIT.ahead - 8 - k*PIT.step + T.N) % T.N;
 function fitPitLane(){
-  let free = 1;                                        // сколько точек перед финишем идут без поворотов
-  while (free < 155 && Math.abs(T.CURV[T.N - free]) < .008) free++;
-  PIT.from = Math.max(68, Math.min(150, free - 2));
-  PIT.step = Math.max(5, Math.min(11, Math.floor((PIT.from - 22) / 9)));
+  const straightRun = dir => { let n = 1; while (n < 155 && Math.abs(T.CURV[(dir*n + T.N) % T.N]) < .008) n++; return n - 1; };
+  const back = straightRun(-1), fwd = straightRun(1);
+  PIT.from = Math.min(150, back - 2);
+  // прямая перед линией короткая — продолжаем пит-лейн за линию
+  PIT.ahead = PIT.from >= 90 ? -6 : Math.max(-6, Math.min(fwd - 4, 100 - PIT.from));
+  PIT.step = Math.max(4, Math.min(11, Math.floor((PIT.from + PIT.ahead - 30) / 9)));
 }
 function trackPoint(i, lat, out = new THREE.Vector3()){ i = ((i % T.N) + T.N) % T.N; return out.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat); }
 const yawAt = i => Math.atan2(-T.DIR[i].x, -T.DIR[i].z);
@@ -1329,7 +1370,7 @@ function mechanic(t){
 }
 function buildPits(){
   fitPitLane();
-  if (pitGroup){ scene.remove(pitGroup); pitGroup.traverse(o => o.geometry?.dispose()); }
+  if (pitGroup){ scene.remove(pitGroup); freeObject(pitGroup); }
   pitGroup = new THREE.Group(); crews = [];
   const lane = new THREE.MeshStandardMaterial({color: 0x45464c, roughness: .9, side: THREE.DoubleSide});
   const white = new THREE.MeshBasicMaterial({color: 0xf2f2f2, side: THREE.DoubleSide});
@@ -1380,7 +1421,7 @@ function playerPit(dt){
   const k = TEAMS.indexOf(team), bi = boxIndex(k);
   if (!inPitRange(st.idx)){ st.served = false; }
   if (!st.pit){
-    if (!st.served && st.speed > 0 && inPitRange(st.idx) && st.lat > T.W/2 + 5 && st.idx >= bi - 8 && st.idx <= bi - 2)
+    if (!st.served && st.speed > 0 && inPitRange(st.idx) && st.lat > T.W/2 + 5 && rel(st.idx) >= rel(bi) - 8 && rel(st.idx) <= rel(bi) - 2)
       st.pit = {phase: 'in', t: 0, from: st.pos.clone(), yaw: st.yaw};
     return;
   }
@@ -1447,7 +1488,7 @@ function hurtBot(b, impact){
   b.low.userData.wing.visible = b.dmg <= .5;
   if (b.hi) (b.hi.userData.broken ||= {value: 0}).value = b.dmg > .85 ? 2 : b.dmg > .5 ? 1 : 0;
   // сломанное крыло — заехать в боксы на этом круге (или на следующем)
-  if (b.dmg > .5 && !b.pit) b.pitLap = Math.floor(b.d / T.total) + 1 + (indexAt(b.d) > T.N - PIT.from - 30 ? 1 : 0);
+  if (b.dmg > .5 && !b.pit) b.pitLap = Math.floor(b.d / T.total) + 1 + (rel(indexAt(b.d)) > -PIT.from - 30 && rel(indexAt(b.d)) < 0 ? 1 : 0);
 }
 function repairBot(b){
   b.dmg = 0; b.low.userData.wing.visible = true;
@@ -1478,7 +1519,15 @@ function placeBot(b){
   b.group.rotation.set(Math.atan2(T.S[j].y - T.S[i].y, Math.hypot(T.S[j].x - T.S[i].x, T.S[j].z - T.S[i].z)), ya + Math.atan2(Math.sin(yb-ya), Math.cos(yb-ya)) * t, 0, 'YXZ');
   b.i = i;
 }
-function clearBots(){ for (const b of race.bots) scene.remove(b.group); race.bots = []; }
+// освобождаем память видеокарты: иначе после нескольких гонок телефон вылетает
+function freeObject(root){
+  const shared = new Set([dash.tex, CARBON_TEX, ...Object.values(TYRE_TEX)]);
+  root.traverse(o => {
+    o.geometry?.dispose();
+    for (const m of [].concat(o.material || [])){ if (m.map && !shared.has(m.map)) m.map.dispose(); m.dispose(); }
+  });
+}
+function clearBots(){ for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
 function setupRace(){
   clearBots();
   race.started = false; race.over = false; race.profile = speedProfile();
@@ -1521,9 +1570,9 @@ function updateBot(b, dt, now){
   const i = indexAt(b.d), W = T.W, lap = Math.floor(b.d / T.total) + 1;
   let target = race.profile[i] * b.skill * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
   // пит-стоп соперника
-  if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && i >= T.N - PIT.from - 20 && i < T.N - PIT.from + 10) b.pit = 1;
+  if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && rel(i) >= -PIT.from - 20 && rel(i) < -PIT.from + 10) b.pit = 1;
   if (b.pit){
-    const bi = boxIndex(b.k), toBox = T.DIST[bi] - (((b.d % T.total) + T.total) % T.total);
+    const bi = boxIndex(b.k), ahead = (((T.DIST[bi] - b.d) % T.total) + T.total) % T.total, toBox = ahead > T.total/2 ? ahead - T.total : ahead;
     wantLat = b.pit === 1 && toBox < 26 && toBox > -4 ? boxLat() : laneLat();
     if (inPitRange(i)) target = Math.min(target, PIT.limit);
     if (b.pit === 1){
@@ -1606,7 +1655,7 @@ function updateRace(dt){
 let podium = null;
 function clearPodium(){
   if (!podium) return;
-  scene.remove(podium.group); podium = null;
+  scene.remove(podium.group); freeObject(podium.group); podium = null;
   if (car) car.visible = true;
   document.body.classList.remove('podium');
 }
@@ -1715,15 +1764,15 @@ function updateWeather(dt){
 function applyWeather(){
   const w = wx.w;
   wx.drops.visible = w > .08; wx.drops.geometry.setDrawRange(0, Math.floor(2800*w/2)*2);
-  renderer.toneMappingExposure = 1 - .3*w;
-  sun.intensity = 2.2 * (1 - .75*w);
+  renderer.toneMappingExposure = 1 - .08*w;
+  sun.intensity = 2.2 * (1 - .45*w);
   if (scene.fog){
     scene.fog.color.set('#dfe9f1').lerp(new THREE.Color('#9aa3ad'), w);
     scene.fog.near = 500 - 420*w; scene.fog.far = 3200 - 2300*w;
   }
   if (wx.daySky) scene.background = w > .3 ? wx.greySky : wx.daySky;
   const road = trackGroup?.userData.road;
-  if (road){ road.roughness = .92 - .7*w; road.metalness = .25*w; road.color.setScalar(1 - .35*w); }
+  if (road){ road.roughness = .92 - .55*w; road.metalness = .08*w; road.color.setScalar(1 - .12*w); }
 }
 
 // ======================= РУЛЬ: ДИСПЛЕЙ И КНОПКИ =======================
@@ -1776,7 +1825,7 @@ function updateWheel(){
 
 // ======================= СТЕНА ПИТ-ЛЕЙНА =======================
 const pitWallLat = () => T.W/2 + 4.4;
-const inPitWall = i => i >= T.N - PIT.from + 12 && i <= T.N - PIT.to - 6;
+const inPitWall = i => rel(i) >= -PIT.from + 14 && rel(i) <= PIT.ahead - 4;
 function buildPitWall(group){
   const lat = pitWallLat(), mat = new THREE.MeshStandardMaterial({color: 0xd9dbe0, roughness: .7, side: THREE.DoubleSide});
   const red = new THREE.MeshStandardMaterial({color: 0xc8102e, roughness: .6, side: THREE.DoubleSide});
@@ -1789,8 +1838,8 @@ function buildPitWall(group){
     s.position.copy(trackPoint(i, lat)); s.position.y += 2.5; s.rotation.y = yawAt(i);
     post.position.copy(trackPoint(i, lat)); post.position.y += 1.3; group.add(s, post);
   };
-  sign((T.N - PIT.from + 11) % T.N, 'ЗАЕЗД В БОКСЫ ▶');
-  sign((T.N - PIT.to - 5) % T.N, 'ВЫЕЗД');
+  sign((T.N - PIT.from + 13) % T.N, 'ЗАЕЗД В БОКСЫ ▶');
+  sign((T.N + PIT.ahead - 3) % T.N, 'ВЫЕЗД');
 }
 
 // ======================= МЕНЮ =======================
@@ -1817,7 +1866,7 @@ let menuTyre = COMPOUNDS[1];
 cards($('tyres'), COMPOUNDS, c => `<span class="sw" style="border-radius:50%;background:#151515;box-shadow:inset 0 0 0 5px ${hex(c.color)}"></span><span>${c.name}<br><small>${({S:'быстрее, но быстро изнашиваются', M:'баланс', H:'медленнее, но надолго', I:'для лёгкого дождя', W:'для ливня'})[c.id]}</small></span>`, c => menuTyre = compound = c, 1);
 cards($('teams'), TEAMS, t => `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span><span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, 0);
 
-function openMenu(){ st.running = false; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
+function openMenu(){ releaseAll(); st.running = false; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = () => {
@@ -1827,10 +1876,11 @@ $('go').onclick = () => {
   audio?.ctx.resume?.();
   compound = menuTyre;
   if (builtTrackId !== trackDef.id){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; }
-  if (car) scene.remove(car);
+  if (car){ scene.remove(car); freeObject(car); }
   car = buildCar(team, compound); scene.add(car);
   placeAt((T.N - 12) % T.N, -3);
-  Object.assign(st, {tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
+  releaseAll();
+  Object.assign(st, {steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
   clearPodium(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
@@ -1988,7 +2038,7 @@ function frame(now){
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
