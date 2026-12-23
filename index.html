@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1739';
+const BUILD = '1223-1743';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1739</div>
+  <div class="credit">Версия 1223-1743</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -891,7 +891,7 @@ function loft(secs, paint, mat, rs = 28, sub = 5){
     }
   });
   for (let i = 0; i < dense.length-1; i++) for (let j = 0; j < rs; j++){
-    const a = i*rs+j, b = i*rs+(j+1)%rs, c = a+rs, d = b+rs; idx.push(a, c, b, b, c, d);
+    const a = i*rs+j, b = i*rs+(j+1)%rs, c = a+rs, d = b+rs; idx.push(a, b, c, b, d, c);   // лицевой стороной наружу
   }
   for (const [si, flip] of [[0, true], [dense.length-1, false]]){
     const s = dense[si], ci = pos.length/3; pos.push(0, s.y, s.z);
