@@ -84,7 +84,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1629';
+const BUILD = '1223-1641';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -98,6 +98,8 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
   <h2>Режим</h2>
   <div class="grid" id="modes"></div>
+  <h2>Графика</h2>
+  <div class="grid" id="quality"></div>
   <h2>Погода</h2>
   <div class="grid" id="weather"></div>
   <h2>Трасса</h2>
@@ -109,7 +111,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="tilt">Руль: кнопки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1629</div>
+  <div class="credit">Версия 1223-1641</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -121,13 +123,27 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
+// ======================= КАЧЕСТВО ГРАФИКИ =======================
+const QUALITIES = [
+  {id:'high',   name:'Высокая', sub:'тени, свечение, облака, горы', dpr:2,   shadow:4096, area:40, trees:1.7, rain:1,   hiBots:true,  fancy:true,  bloom:true},
+  {id:'medium', name:'Средняя', sub:'баланс',                        dpr:1.5, shadow:1024, area:25, trees:1,   rain:.8,  hiBots:false, fancy:true,  bloom:false},
+  {id:'low',    name:'Низкая',  sub:'для слабых телефонов',          dpr:1,   shadow:0,    area:25, trees:.35, rain:.35, hiBots:false, fancy:false, bloom:false},
+];
+let quality = QUALITIES[matchMedia('(pointer:coarse)').matches ? 1 : 0];
+try { quality = QUALITIES.find(q => q.id === localStorage.getItem('f1p_quality')) || quality; } catch(e){}
+
 // 3D-модель болида: «F1 2022 Monopost», peterkissdesign, CGTrader, Royalty Free License (упрощена)
-let CAR_GLB = null;
-{
-  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
-  new GLTFLoader().setDRACOLoader(draco).load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); },
-    undefined, e => console.warn('car.glb не загрузилась, используем простой болид', e));
+let CAR_GLB = null, CAR_LOW = null, fullCarAsked = false;
+const carLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
+const modelFailed = e => console.warn('модель болида не загрузилась', e);
+carLoader.load('car_low.glb?v=1', g => { CAR_LOW = g.scene; }, undefined, modelFailed);
+function loadFullCar(){                       // на низкой графике тяжёлую модель не качаем
+  if (fullCarAsked || quality.id === 'low') return;
+  fullCarAsked = true;
+  carLoader.load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); }, undefined, modelFailed);
 }
+loadFullCar();
+const carModel = light => (light ? CAR_LOW || CAR_GLB : CAR_GLB || CAR_LOW);
 // Цветовые схемы команд в координатах машины: z<0 — нос, y — высота. P, S, A — цвета команды.
 const SCHEMES = {
   'Ferrari':      'c = P; if (y < .30) c = S; if (stripe(y, .30, .335) && z > -1.2) c = A; if (z < -3.0) c = A;',
@@ -333,8 +349,8 @@ function tyreTex(comp){
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
   return TYRE_TEX[comp.id] = tx;
 }
-function glbCar(t, compound, car, discMat){
-  const root = CAR_GLB.clone(true);
+function glbCar(t, compound, car, discMat, light = quality.id === 'low'){
+  const root = carModel(light).clone(true);
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({color: t.p, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08}),
     carbon: new THREE.MeshStandardMaterial({color: 0x17171a, roughness: .45, metalness: .35}),
@@ -560,6 +576,67 @@ function ribbon(T, left, right, color, opts = {}){
   return m;
 }
 
+function cloudSky(top){
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 1024);
+  // на высокой графике небо проходит через тонмаппинг и бледнеет — берём цвета насыщеннее
+  const [zenith, middle, horizon] = quality.bloom ? ['#0d3f8f', '#3f7fd0', '#b4d0ea'] : ['#2f6fc4', top, '#e3edf5'];
+  gr.addColorStop(0, zenith); gr.addColorStop(.3, middle); gr.addColorStop(.49, horizon); gr.addColorStop(1, horizon);
+  g.fillStyle = gr; g.fillRect(0, 0, 2048, 1024);
+  const puff = (x, y, r, a) => {
+    const p = g.createRadialGradient(x, y, 0, x, y, r);
+    p.addColorStop(0, `rgba(255,255,255,${a})`); p.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = p; g.fillRect(x - r, y - r, r*2, r*2);
+  };
+  for (let i = 0; i < 46; i++){
+    const cx = Math.random()*2048, cy = 250 + Math.random()*220, s = .5 + Math.random();
+    for (let k = 0; k < 16; k++){
+      const x = cx + (Math.random() - .5)*190*s, y = cy + (Math.random() - .5)*34*s, r = (14 + Math.random()*30)*s;
+      puff(x, y, r, .42); if (x < r) puff(x + 2048, y, r, .42); if (x > 2048 - r) puff(x - 2048, y, r, .42);
+    }
+  }
+  puff(1500, 250, 90, .9); puff(1500, 250, 26, 1);                          // солнце
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.mapping = THREE.EquirectangularReflectionMapping; return t;
+}
+
+// мелкая фактура травы, гравия и асфальта: шум по мировым координатам, на траве ещё полосы от косилки
+function addDetail(mat, amount){
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vW;
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+        return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 p = mod(vW.xz, 512.0);
+        float near = 1.0 - smoothstep(25.0, 120.0, distance(vW, cameraPosition));
+        float k = (vn(p*3.0) - .5)*1.3*near + (vn(p*.6) - .5)*.8 + (vn(p*.08) - .5)*.7;
+        if (diffuseColor.g > diffuseColor.r*1.3) k += (step(.5, fract((vW.x + vW.z)/18.0)) - .5)*.55;
+        diffuseColor.rgb *= 1.0 + k*${amount.toFixed(2)};
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'detail' + amount.toFixed(2);
+}
+
+// дальние горы по кругу
+function hills(T){
+  const c = new THREE.Vector3(); for (const p of T.S) c.add(p); c.divideScalar(T.N);
+  let r = 0, low = Infinity; for (const p of T.S){ r = Math.max(r, Math.hypot(p.x - c.x, p.z - c.z)); low = Math.min(low, p.y); }
+  const G = new THREE.Group(), n = 96;
+  for (const [dist, h, color] of [[650, 110, 0x3f6440], [1100, 230, 0x5d7688]]){
+    const pos = [], rnd = [...Array(n)].map(() => .35 + Math.random()*.65);
+    const pt = (i, top) => { const a = i/n*Math.PI*2, k = (rnd[i % n] + rnd[(i+1) % n] + rnd[(i+n-1) % n])/3, R = r + dist + (top ? 160 : 0);
+      return [c.x + Math.cos(a)*R, low - 60 + (top ? 60 + h*k : 0), c.z + Math.sin(a)*R]; };
+    for (let i = 0; i < n; i++) pos.push(...pt(i,0), ...pt(i+1,0), ...pt(i,1), ...pt(i+1,0), ...pt(i+1,1), ...pt(i,1));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    G.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({color, side: THREE.DoubleSide})));
+  }
+  return G;
+}
+
 let trackGroup = null;
 function renderTrack(T){
   fitPitLane();
@@ -570,7 +647,8 @@ function renderTrack(T){
   const grass = C(0x4c8a32), grass2 = C(0x3f7a2a), gravel = C(0xc9b48a), red = C(0xd81414), white = C(0xf0f0f0);
   const RUN = 20;
 
-  wx.daySky = skyTexture(hex(T.def.sky), '#e9f1f7'); scene.background = wx.daySky;
+  wx.daySky?.dispose();
+  wx.daySky = quality.fancy ? cloudSky(hex(T.def.sky)) : skyTexture(hex(T.def.sky), '#e9f1f7'); scene.background = wx.daySky;
   scene.fog = new THREE.Fog(new THREE.Color('#dfe9f1'), 500, 3200);
 
   // асфальт
@@ -714,9 +792,12 @@ function renderTrack(T){
         for (const i of grid.get(`${cx+a},${cz+b}`) || []) if (Math.hypot(T.S[i].x-p.x, T.S[i].z-p.z) < W/2+RUN+6) return false;
       return true;
     };
-    const crown = new THREE.ConeGeometry(4, 14, 7); crown.translate(0, 11, 0);
+    let crown = new THREE.ConeGeometry(4, 14, 7); crown.translate(0, 11, 0);
+    if (quality.id === 'high'){                 // ярусная ель вместо одного конуса
+      crown = mergeGeometries([[4.6, 8, 7.5], [3.6, 7.5, 11.5], [2.4, 6.5, 15.5]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0)));
+    }
     const trunk = new THREE.CylinderGeometry(0.4, 0.5, 5, 5); trunk.translate(0, 2.5, 0);
-    const count = T.def.trees;
+    const count = Math.round(T.def.trees * quality.trees);
     const ic = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1}), count);
     const it = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({color: 0x5a3d26}), count);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
@@ -739,6 +820,11 @@ function renderTrack(T){
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshStandardMaterial({color: 0x3c6e28, roughness: 1}));
   ground.rotation.x = -Math.PI/2; ground.position.y = minY - 41; G.add(ground);
 
+  if (quality.fancy){
+    G.add(hills(T));
+    G.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material.vertexColors) addDetail(o.material, .3); });
+    addDetail(G.userData.road, .16);
+  }
   scene.add(G);
   drawMapBase(T);
 }
@@ -993,7 +1079,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
   for (const s of [-1, 1]){
     const side = textPlane(t.name.toUpperCase(), .85, .12, hex(t.a)); side.position.set(s*.758, .58, .3); side.rotation.y = s*Math.PI/2; car.add(side);
   }
-  if (CAR_GLB){
+  if (carModel(quality.id === 'low')){
     // настоящая модель: оставляем только эффекты, всё остальное заменяем
     const keep = new Set([flame, rain]);
     for (const c of [...car.children]) if (!keep.has(c)) car.remove(c);
@@ -1540,10 +1626,10 @@ function setupRace(){
     if (++slot === playerSlot) slot++;
     const g = gridPos(slot), group = new THREE.Group(), low = lowCar(e.t);
     let hi = null;
-    if (CAR_GLB){
+    if (carModel(!quality.hiBots)){
       hi = new THREE.Group();
       const disc = new THREE.MeshStandardMaterial({color: 0x2a2020});
-      const parts = glbCar(e.t, compound, hi, disc), driver = addDriver(e.t, hi);
+      const parts = glbCar(e.t, compound, hi, disc, !quality.hiBots), driver = addDriver(e.t, hi);
       driver.userData.pose(0, parts.steer ? parts.steer.position : new THREE.Vector3(0, .61, -.61));
       hi.traverse(o => { o.castShadow = false; });
       hi.userData.wheels = parts.wheels; hi.visible = false; group.add(hi);
@@ -1594,7 +1680,8 @@ function updateBot(b, dt, now){
         const side = o.lat > 0 ? -1 : 1;
         wantLat = THREE.MathUtils.clamp(o.lat + side * 3.2, -W/2 + 1.2, W/2 - 1.2);
         if (o.group && gap < 5 && Math.abs(o.lat - b.lat) < 1.6 && b.v - o.v > 7){ hurtBot(b, b.v - o.v); hurtBot(o, (b.v - o.v) * .5); }
-        if (gap < 5.8 && Math.abs(o.lat - b.lat) < 1.7) target = Math.min(target, Math.max(o.v, 10));
+        if (!o.group){ if (Math.abs(o.lat - b.lat) < 2.2) target = Math.min(target, o.v + Math.max(0, gap - 6) * 1.6 + 2); }
+        else if (gap < 5.8 && Math.abs(o.lat - b.lat) < 1.7) target = Math.min(target, Math.max(o.v, 10));
       }
     }
   }
@@ -1615,7 +1702,9 @@ function collide(){
     if (Math.abs(ahead) > 5.3 || Math.abs(side) > 1.95 || st.pit) continue;
     const closing = Math.abs(Math.abs(st.speed) - b.v);
     if (Math.abs(side) > 1.1 || Math.abs(ahead) < 3.5){
-      damage(closing * .9 + 2, new THREE.Vector3(f.x, 0, f.z)); hurtBot(b, closing + 3);
+      // касание боками или наезд на стоящего — слабый удар, а не лобовой
+      const soft = Math.abs(side) > 1.1 || Math.abs(st.speed) < 5;
+      damage(soft ? Math.min(closing * .25 + 2, 5) : closing * .9 + 2, new THREE.Vector3(f.x, 0, f.z)); hurtBot(b, soft ? 5 : closing + 3);
       const push = (1.95 - Math.abs(side)) * (side > 0 ? -1 : 1);
       st.pos.x += r.x * push; st.pos.z += r.z * push; st.speed *= .995;
     } else if (ahead > 0){ damage(st.speed - b.v + 2, new THREE.Vector3(f.x, 0, f.z)); hurtBot(b, st.speed - b.v + 2); st.speed = Math.min(st.speed, b.v * .9); b.v += 1.5; }
@@ -1763,7 +1852,7 @@ function updateWeather(dt){
 }
 function applyWeather(){
   const w = wx.w;
-  wx.drops.visible = w > .08; wx.drops.geometry.setDrawRange(0, Math.floor(2800*w/2)*2);
+  wx.drops.visible = w > .08; wx.drops.geometry.setDrawRange(0, Math.floor(2800*w*quality.rain/2)*2);
   renderer.toneMappingExposure = 1 - .08*w;
   sun.intensity = 2.2 * (1 - .45*w);
   if (scene.fog){
@@ -1860,6 +1949,40 @@ function trackIcon(def){
   return `<svg class="tm" viewBox="0 0 44 44"><path d="${d}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
 }
 cards($('modes'), MODES, m => `<span>${m.name}<br><small>${m.sub}</small></span>`, m => mode = m, 0);
+let composer = null, bloomLoading = false;
+async function setupBloom(){
+  if (composer || bloomLoading) return;
+  bloomLoading = true;
+  try {
+    const [{EffectComposer}, {RenderPass}, {UnrealBloomPass}, {OutputPass}] = await Promise.all(
+      ['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass'].map(n => import(`three/addons/postprocessing/${n}.js`)));
+    const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: 4}));
+    c.addPass(new RenderPass(scene, camera));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .45, .4, 1.05));
+    c.addPass(new OutputPass());
+    composer = c; layout();
+  } catch(e){ console.warn('свечение не загрузилось', e); }
+  bloomLoading = false;
+}
+// всё, что можно менять без пересборки трассы
+function applyQuality(){
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
+  const size = matchMedia('(pointer:coarse)').matches ? Math.min(quality.shadow, 2048) : quality.shadow, a = quality.area;
+  sun.castShadow = size > 0;
+  if (size && sun.shadow.mapSize.x !== size){ sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(size, size); }
+  Object.assign(sun.shadow.camera, {left: -a, right: a, top: a, bottom: -a}); sun.shadow.camera.updateProjectionMatrix();
+  loadFullCar();
+  if (quality.bloom) setupBloom();
+  layout();
+}
+function selectQuality(q){
+  if (q === quality) return;
+  quality = q;
+  try { localStorage.setItem('f1p_quality', q.id); } catch(e){}
+  applyQuality();
+  T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id;   // деревья, небо и фактура зависят от качества
+}
+cards($('quality'), QUALITIES, q => `<span>${q.name}<br><small>${q.sub}</small></span>`, selectQuality, QUALITIES.indexOf(quality));
 cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></span>`, w => weatherMode = w, 0);
 cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => trackDef = d, 0);
 let menuTyre = COMPOUNDS[1];
@@ -1910,6 +2033,7 @@ function layout(){
   b.classList.toggle('touchui', touchy);
   b.classList.toggle('rot90', rotated === 90);
   camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+  if (composer){ composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   $('rot').textContent = SCREENS[screenMode];
   // свежий Telegram умеет сам запрещать поворот
   try {
@@ -1995,6 +2119,7 @@ tiltLabel();
 const camPos = new THREE.Vector3();
 let lastT = performance.now(), menuT = buildTrack(TRACK_DEFS[0]);
 T = menuT; renderTrack(T); builtTrackId = TRACK_DEFS[0].id;
+applyQuality();
 function frame(now){
   const dt = Math.min(0.033, (now - lastT) / 1000); lastT = now;
   if (car && st.running){
@@ -2035,10 +2160,10 @@ function frame(now){
     camera.lookAt(c); sun.position.copy(c).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(c);
     if (audio) audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05);
   }
-  renderer.render(scene, camera);
+  if (quality.bloom && composer) composer.render(); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
