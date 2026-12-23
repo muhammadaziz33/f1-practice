@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1821';
+const BUILD = '1223-1827';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1821</div>
+  <div class="credit">Версия 1223-1827</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -1096,10 +1096,6 @@ function glbLmp(t, compound, car){
   const root = LMP_GLB.clone(true);
   root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.material = mats[(o.material.name || '').replace(/\.\d+$/, '')] || mats.carbon; } });
   car.add(root); car.updateMatrixWorld(true);
-  // стекло фонаря прозрачное: снаружи видно пилота и салон
-  const clear = new THREE.MeshPhysicalMaterial({color: 0xbfe0f5, roughness: .08, metalness: 0, clearcoat: .6, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide});
-  root.getObjectByName('canopy')?.traverse(o => { if (o.isMesh && (o.material === mats.glass || o.material === mats.carbon)){   // тёмные панели крыши тоже стеклянные
-    o.material = clear; o.castShadow = false; o.renderOrder = 2; } });
   const W = [];
   root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
   const wheels = W.map(({o, front, key}) => {
