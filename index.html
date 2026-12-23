@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1849';
+const BUILD = '1223-1853';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1849</div>
+  <div class="credit">Версия 1223-1853</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
 </div>
@@ -1567,18 +1567,20 @@ function engineSound(gas, brk){
     A.subG.gain.value = E.sub; A.lfoDepth.gain.value = .55*E.rough;
   }
   if (gearInfo.gear !== A.gear){ if (+gearInfo.gear > +A.gear) A.shift = now + .07; A.gear = gearInfo.gear; }   // щелчок переключения
-  const av = Math.abs(st.speed), r = av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
+  const av = Math.abs(st.speed);
+  // при торможении тон плавно падает со скоростью: без скачков на каждой передаче вниз («вау-вау»)
+  const r = brk && av > .5 ? .08 + .32*Math.min(1, av/90) : av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
   const freq = (E.idle + r*(E.top - E.idle)) / E.div, k = Math.min(1, av/90);
   const set = (param, v, t = .03) => param.setTargetAtTime(v, now, t);
-  set(A.o1.frequency, freq, .015); set(A.o2.frequency, freq*(kind === 'f1' ? 1.013 : .5) + 1.5, .015); set(A.lfo.frequency, freq/3*(1 + Math.random()*.04), .02); set(A.sub.frequency, freq*.25, .02);
+  set(A.o1.frequency, freq, brk ? .15 : .015); set(A.o2.frequency, freq*(kind === 'f1' ? 1.013 : .5) + 1.5, .015); set(A.lfo.frequency, freq/3*(1 + Math.random()*.04), .02); set(A.sub.frequency, freq*.25, .02);
   set(A.f.frequency, E.cut[0] + (E.cut[1] - E.cut[0])*(gas ? .55 + r*.45 : r*.35), .05);
   set(A.band.frequency, freq*3); set(A.noiseG.gain, E.noise*(gas ? 1 : .5 + (brk ? .3 : 0)), .05);
   set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
-  set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, (st.ersOn || (brk && av > 10)) ? E.hybrid[2]*(.4 + k) : 0, .06);
+  set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
   const on = muted || !st.running ? 0 : (gas ? 1 : .6)*(now < A.shift ? .3 : 1);
   const real = kind === 'f1' && A.v8;            // у «Формулы» звучит запись, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  if (real) set(A.v8.playbackRate, .55 + r*1.2, .02);
+  if (real) set(A.v8.playbackRate, .55 + r*1.2, brk ? .15 : .04);
   set(A.v8G.gain, real ? on*(.3 + r*.2) : 0, .02);
 }
 function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
