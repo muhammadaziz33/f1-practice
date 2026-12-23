@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1908';
+const BUILD = '1223-1912';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,9 +121,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1908</div>
+  <div class="credit">Версия 1223-1912</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
-  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
+  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
 
 <div id="settings">
@@ -1554,7 +1554,7 @@ function startSound(){
       const v8 = ctx.createBufferSource(); v8.buffer = buf; v8.loop = true; v8.connect(v8G); v8.start(); audio.v8 = v8;
     }).catch(e => console.warn('v8', e));
     // и настоящий V12 для LMP1: запись Lola-Aston Martin LMP1 (2009)
-    fetch('v12.wav?v=1').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
+    fetch('v12.wav?v=2').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
       const v12 = ctx.createBufferSource(); v12.buffer = buf; v12.loop = true; const g12 = gain(0, ctx.destination); v12.connect(g12); v12.start();
       audio.v12 = v12; audio.v12G = g12;
     }).catch(e => console.warn('v12', e));
@@ -1585,7 +1585,7 @@ function engineSound(gas, brk){
   const on = muted || !st.running ? 0 : (gas ? 1 : .6)*(now < A.shift ? .3 : 1);
   const real = kind === 'f1' ? A.v8 : A.v12;      // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  if (real) set(real.playbackRate, kind === 'f1' ? .55 + r*1.2 : .34 + r*.66, brk ? .15 : .04);
+  if (real) set(real.playbackRate, kind === 'f1' ? .55 + r*1.2 : .45 + r*.62, brk ? .15 : .04);
   set(A.v8G.gain, real && kind === 'f1' ? on*(.3 + r*.2) : 0, .02);
   if (A.v12G) set(A.v12G.gain, real && kind === 'lmp' ? on*(.32 + r*.22) : 0, .02);
 }
