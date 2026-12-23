@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-2114';
+const BUILD = '1223-2154';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-2114</div>
+  <div class="credit">Версия 1223-2154</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -184,6 +184,36 @@ function loadTeamCar(name){
   const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
   return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=2`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); teamAsked[name] = null; done(null); }));
+}
+// модели GT3 (скачаны пользователем): показываются снаружи, из кокпита остаётся свой салон
+const GT3_FILES = {'Ferrari':'ferrari', 'Porsche':'porsche', 'BMW':'bmw', 'Mercedes-AMG':'mercedes', 'McLaren':'mclaren', 'Lamborghini':'lamborghini', 'Audi':'audi'};
+const GT3_GLB = {}, gt3Asked = {};
+function loadGt3(name){
+  const f = GT3_FILES[name]; if (!f) return Promise.resolve(null);
+  return gt3Asked[name] ||= new Promise(done => carLoader.load(`gt3_${f}.glb?v=1`, g => { GT3_GLB[name] = g.scene; done(g.scene); }, undefined,
+    e => { modelFailed(e); gt3Asked[name] = null; done(null); }));
+}
+// ставим модель в группу car так, чтобы колёсная база совпала с нашей (midZ)
+function gtExterior(t, car, midZ){
+  const root = GT3_GLB[t.name].clone(true);
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    if (o.material.alphaTest > 0) Object.assign(o.material, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
+  });
+  root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+  const W = [];
+  root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
+  const mid = W.reduce((a, w) => a + w.o.getWorldPosition(new THREE.Vector3()).z, 0) / (W.length || 1);
+  const ext = new THREE.Group(), holder = new THREE.Group(); holder.add(root); holder.position.z = midZ - mid; ext.add(holder);
+  car.add(ext); car.updateMatrixWorld(true);
+  const wheels = W.map(({o, front, key}) => {
+    const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+    o.getWorldPosition(g.position); car.worldToLocal(g.position);
+    ext.add(g); car.updateMatrixWorld(true); spin.attach(o);
+    return {g, spin, front, key};
+  });
+  return {ext, wheels};
 }
 // прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен, убраны чужие надписи)
 let CAB_GLB = null;   // руль, колонка и сиденье LMP1
@@ -1616,7 +1646,14 @@ function buildCar(t, compound = COMPOUNDS[1]){
     flame.position.set(0, .34, 3.12); rain.position.set(0, .46, 2.9);
     const lmp = buildClosed(t, compound, car, discMat);
     const driver = addDriver(t, car);                // руки в перчатках на руле
-    car.userData = {broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, rearWing: lmp.rearWing, flap: new THREE.Object3D(), rain, flame, discMat};
+    let model = null;
+    if (classId === 'gt3' && GT3_GLB[t.name]){
+      const inner = car.children.filter(o => o !== flame && o !== rain && o !== driver);
+      const midZ = lmp.wheels.reduce((a, w) => a + w.g.position.z, 0) / lmp.wheels.length;
+      const made = gtExterior(t, car, midZ);
+      model = {ext: made.ext, inner}; lmp.wheels = [...lmp.wheels, ...made.wheels];
+    }
+    car.userData = {ext: model?.ext, inner: model?.inner, broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, rearWing: lmp.rearWing, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   if (classId === 'f1' && TEAM_GLB[t.name]){
@@ -2119,6 +2156,13 @@ function step(dt){
   if (car.userData.rearWing) car.userData.rearWing.visible = st.dmg.rear <= .85;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.getObjectByName('shell').visible = st.cam === 1; car.userData.splitter.visible = st.dmg.wing <= .85; }
+  if (car.userData.ext){
+    const inside = st.cam === 1;
+    car.userData.ext.visible = !inside;
+    for (const o of car.userData.inner) if (o !== car.userData.canopy) o.visible = inside;
+    if (car.userData.canopy && !inside) car.userData.canopy.visible = false;
+    if (!inside && car.userData.driver) car.userData.driver.visible = false; else if (car.userData.driver) car.userData.driver.visible = true;
+  }
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
   car.userData.discMat.emissiveIntensity = st.brakeHeat * 2.5;
@@ -2478,7 +2522,10 @@ function setupRace(){
     if (++slot === playerSlot) slot++;
     const g = gridPos(slot), group = new THREE.Group(), low = lowCar(e.t);
     let hi = null;
-    if (isLmp){
+    if (classId === 'gt3' && GT3_GLB[e.t.name] && quality.cars > 0){
+      hi = new THREE.Group(); const made = gtExterior(e.t, hi, 0);
+      hi.userData.wheels = made.wheels; hi.visible = false; group.add(hi);
+    } else if (isLmp){
       hi = new THREE.Group();
       const parts = buildClosed(e.t, compound, hi, new THREE.MeshStandardMaterial({color: 0x2a2020}));
       hi.traverse(o => { o.castShadow = false; });
@@ -2938,6 +2985,13 @@ function openMenu(){ releaseAll(); st.running = false; $('menu').style.display =
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = async () => {
+  if (classId === 'gt3'){
+    startSound();
+    const names = mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
+    const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
+    await Promise.all(names.map(loadGt3));
+    $('go').textContent = label; $('go').disabled = false;
+  }
   if (classId === 'f1'){                        // модели команд качаются перед заездом
     startSound();
     const names = mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
