@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1839';
+const BUILD = '1223-1843';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1839</div>
+  <div class="credit">Версия 1223-1843</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -1521,10 +1521,11 @@ const input = () => st.frozen || st.pit ? {gas: 0, brk: 0, steer: 0} : ({
 let audio = null, muted = false;
 // звук мотора синтезируется: у «Формулы» V6 турбо — высокий и резкий, у LMP1 — низкий и глухой с воем гибрида
 const ENGINES = {
-  f1:  {idle: 5000, top: 12000, div: 20, wave: [1, .75, .9, .5, .45, .3, .25, .18, .12, .08], cut: [1400, 3800], drive: 3.2, sub: .25,
-        noise: .05, turbo: [2200, 5200, .016], hybrid: [900, 2400, .006], vol: .05},
+  // рычащий мотор: много гармоник, расстроенный второй голос, дрожание громкости и мало чистого свиста
+  f1:  {idle: 4500, top: 11500, div: 34, wave: Array.from({length: 32}, (_, i) => Math.pow(i + 1, -.75)*(i % 3 === 2 ? 1.6 : 1)),
+        cut: [1100, 4600], drive: 6, sub: .7, rough: .45, noise: .28, turbo: [1800, 3600, .002], hybrid: [700, 1500, .002], vol: .06},
   lmp: {idle: 3800, top: 8500, div: 30, wave: [1, .9, .35, .5, .12, .2, .06, .08], cut: [550, 1700], drive: 2.2, sub: .45,
-        noise: .11, turbo: [1100, 3000, .011], hybrid: [600, 3200, .024], vol: .075},
+        rough: .2, noise: .11, turbo: [1100, 3000, .011], hybrid: [600, 3200, .024], vol: .075},
 };
 function startSound(){
   if (audio) return;
@@ -1536,6 +1537,7 @@ function startSound(){
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2; f.connect(out);
     const shaper = ctx.createWaveShaper(); shaper.connect(f);
     const bus = gain(.55, shaper);
+    const lfoDepth = gain(0, bus.gain), lfo = osc('square', lfoDepth);        // неровные вспышки в цилиндрах
     const o1 = osc('sine', bus), o2 = osc('sine', gain(.5, bus)), sub = ctx.createOscillator(), subG = gain(.3, bus);
     sub.type = 'sine'; sub.connect(subG); sub.start();
     // шум выхлопа
@@ -1546,7 +1548,7 @@ function startSound(){
     const noiseG = gain(0, f); src.connect(band); band.connect(noiseG); src.start();
     // свист турбины и вой гибридной системы — мимо искажения, чтобы оставались чистыми
     const turboG = gain(0, out), turbo = osc('sine', turboG), hybridG = gain(0, out), hybrid = osc('triangle', hybridG);
-    audio = {ctx, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, kind: null, gear: null, shift: 0};
+    audio = {ctx, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, lfo, lfoDepth, kind: null, gear: null, shift: 0};
   } catch(e){}
 }
 function engineSound(gas, brk){
@@ -1557,13 +1559,13 @@ function engineSound(gas, brk){
     const wave = A.ctx.createPeriodicWave(new Float32Array(imag.length), imag);
     A.o1.setPeriodicWave(wave); A.o2.setPeriodicWave(wave);
     A.shaper.curve = Float32Array.from({length: 512}, (_, i) => Math.tanh((i/255.5 - 1)*E.drive));
-    A.subG.gain.value = E.sub;
+    A.subG.gain.value = E.sub; A.lfoDepth.gain.value = .55*E.rough;
   }
   if (gearInfo.gear !== A.gear){ if (+gearInfo.gear > +A.gear) A.shift = now + .07; A.gear = gearInfo.gear; }   // щелчок переключения
   const av = Math.abs(st.speed), r = av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
   const freq = (E.idle + r*(E.top - E.idle)) / E.div, k = Math.min(1, av/90);
   const set = (param, v, t = .03) => param.setTargetAtTime(v, now, t);
-  set(A.o1.frequency, freq, .015); set(A.o2.frequency, freq*.5 + 1.5, .015); set(A.sub.frequency, freq*.25, .02);
+  set(A.o1.frequency, freq, .015); set(A.o2.frequency, freq*(kind === 'f1' ? 1.013 : .5) + 1.5, .015); set(A.lfo.frequency, freq/3*(1 + Math.random()*.04), .02); set(A.sub.frequency, freq*.25, .02);
   set(A.f.frequency, E.cut[0] + (E.cut[1] - E.cut[0])*(gas ? .55 + r*.45 : r*.35), .05);
   set(A.band.frequency, freq*3); set(A.noiseG.gain, E.noise*(gas ? 1 : .5 + (brk ? .3 : 0)), .05);
   set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
