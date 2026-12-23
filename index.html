@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1827';
+const BUILD = '1223-1830';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1827</div>
+  <div class="credit">Версия 1223-1830</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)</div>
 </div>
@@ -1078,7 +1078,7 @@ function dressModelCockpit(t, steer, cabin){
   const root = CAB_GLB.clone(true);
   root.traverse(o => { if (o.isMesh) o.material = mats[o.material.name] || mats.other; });
   steer.clear(); steer.add(root.getObjectByName('wheel'));
-  const seat = root.getObjectByName('seat'); seat.position.y -= .2;
+  const seat = root.getObjectByName('seat'); seat.position.y -= .28;
   cabin.add(root.getObjectByName('column'), seat);
 }
 
@@ -2543,7 +2543,7 @@ function frame(now){
       camPos.copy(camera.position);
     }
     else if (st.cam === 1){                                       // из кокпита
-      camera.position.copy(st.pos).addScaledVector(fwd, -0.05).add(new THREE.Vector3(0, 1.07, 0));
+      camera.position.copy(st.pos).addScaledVector(fwd, -0.05).add(new THREE.Vector3(0, isLmp ? 1.02 : 1.07, 0));
       camera.lookAt(st.pos.clone().addScaledVector(fwd, 20).add(new THREE.Vector3(0, isLmp ? -1.6 : -2.3, 0)));
       camPos.copy(camera.position);
     } else {
