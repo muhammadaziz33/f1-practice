@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1853';
+const BUILD = '1223-1857';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1853</div>
+  <div class="credit">Версия 1223-1857</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)</div>
 </div>
@@ -2309,6 +2309,14 @@ function dressWheel(steer, layout){
     const b = new THREE.Mesh(new THREE.CylinderGeometry(L.r, L.r, L.r, 14), new THREE.MeshStandardMaterial({color, emissive: color, emissiveIntensity: .25, roughness: .4}));
     b.rotation.x = Math.PI/2; b.position.set(x, y, L.z); steer.add(b); buttons[id] = b;
   }
+  // шифт-лайт: ряд огней над дисплеем — зелёные, красные, синие; у предела оборотов все мигают
+  const N = 15, step = w*1.12/N, dark = 0x1b1d22;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(w*1.18, step*1.5, .006), new THREE.MeshStandardMaterial({color: 0x0a0b0d, roughness: .6}));
+  bar.position.set(0, sy + h/2 + step*.95, sz - .004); steer.add(bar);
+  steer.userData.leds = Array.from({length: N}, (_, i) => {
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(step*.78, step*.9), new THREE.MeshBasicMaterial({color: dark, toneMapped: false}));
+    led.position.set((i - (N - 1)/2)*step, bar.position.y, sz + .0005); led.userData.on = i < 5 ? 0x22ff55 : i < 10 ? 0xff2222 : 0x3a6bff; steer.add(led); return led;
+  });
   steer.userData.buttons = buttons; steer.userData.layout = L; steer.scale.setScalar(L.scale || 1);
 }
 function press(id, ms = 320){ st.press = {id, until: performance.now() + ms}; }
@@ -2317,6 +2325,11 @@ function updateWheel(){
   if (st.ersOn) press('ers', 120);
   const active = st.press && st.press.until > now ? st.press.id : null;
   const steer = car.userData.steer, buttons = steer?.userData.buttons;
+  const leds = steer?.userData.leds;
+  if (leds){
+    const frac = THREE.MathUtils.clamp((gearInfo.rpm - .5) / .47, 0, 1), lit = Math.round(frac*leds.length), limit = frac >= .99, blink = Math.floor(now/70) % 2;
+    leds.forEach((l, i) => l.material.color.setHex(limit ? (blink ? 0x3a6bff : 0x1b1d22) : i < lit ? l.userData.on : 0x1b1d22));
+  }
   if (buttons) for (const [id, b] of Object.entries(buttons)){
     b.position.z = steer.userData.layout.z - (id === active ? steer.userData.layout.r/2 : 0);
     b.material.emissiveIntensity = id === active ? 1.4 : .25;
