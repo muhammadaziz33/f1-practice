@@ -39,7 +39,7 @@
   .touch button.on{background:rgba(255,255,255,.5)}
   #tl{left:16px}#tr{right:16px;bottom:150px}#tc{left:16px;bottom:100px}
   #tc button{width:48px;height:48px;font-size:18px}
-  @media (pointer:coarse){.touch{display:flex}#speed{bottom:auto;top:170px}#drs{bottom:auto;top:250px;right:12px}#info{bottom:auto;top:290px}}
+  @media (pointer:coarse){.touch{display:flex}#speed{bottom:auto;top:170px}#drs{bottom:auto;top:170px;right:150px}#info{bottom:auto;top:290px}}
 </style>
 </head>
 <body>
@@ -51,11 +51,11 @@
 <canvas id="map" width="300" height="300"></canvas>
 <div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button></div>
 <div class="touch" id="tc"><button data-k="cam">🎥</button><button data-k="snd">🔊</button><button data-k="tyre">PIT</button><button data-k="menu">☰</button></div>
-<div class="touch" id="tr"><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
+<div class="touch" id="tr"><button data-k="ers">ERS</button><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
 <div id="results"><h2 id="resTitle"></h2><pre id="resList"></pre><button id="toMenu">В меню</button></div>
 <div id="menu">
   <h1>F1 Practice</h1>
-  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
+  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
   <h2>Режим</h2>
   <div class="grid" id="modes"></div>
   <h2>Трасса</h2>
@@ -96,14 +96,28 @@ const SCHEMES = {
   'Haas':         'c = P; if (y < .34 || z > 1.5) c = S; if (stripe(z - y*.6, .95, 1.12)) c = A; if (z < -3.0) c = A;',
   'Sauber':       'c = P; if (stripe(z + y*1.4, .2, 1.0)) c = S; if (z < -2.7) c = S;',
 };
+// сломанное крыло: карбоновая часть передка тоже пропадает
+function breakableCarbon(base, mesh, car){
+  const broken = (car.userData.broken ||= {value: 0}), m = base.clone();
+  const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert().multiply(mesh.matrixWorld);
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken});
+    sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform float uBroken;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n if (uBroken > .5 && vCar.z < -2.2 && abs(vCar.x) > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard;');
+  };
+  m.customProgramCacheKey = () => 'breakable-carbon';
+  return m;
+}
 function liveryMat(t, mesh, car){
+  const broken = (car.userData.broken ||= {value: 0});
   const m = new THREE.MeshPhysicalMaterial({color: 0xffffff, roughness: t.matte ? .55 : .25, metalness: .2, clearcoat: t.matte ? 0 : 1, clearcoatRoughness: .08});
   const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert().multiply(mesh.matrixWorld);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, {uP: {value: new THREE.Color(t.p)}, uS: {value: new THREE.Color(t.s)}, uA: {value: new THREE.Color(t.a)}, uToCar: {value: toCar}});
+    Object.assign(sh.uniforms, {uP: {value: new THREE.Color(t.p)}, uS: {value: new THREE.Color(t.s)}, uA: {value: new THREE.Color(t.a)}, uToCar: {value: toCar}, uBroken: broken});
     sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform vec3 uP, uS, uA;\nvarying vec3 vCar;\nbool stripe(float v, float a, float b){ return v > a && v < b; }\n' +
-      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float y = vCar.y, z = vCar.z, ax = abs(vCar.x); vec3 P = uP, S = uS, A = uA; vec3 c = P; ' + (SCHEMES[t.name] || '') + ' diffuseColor.rgb *= c; }');
+    sh.fragmentShader = 'uniform float uBroken;\nuniform vec3 uP, uS, uA;\nvarying vec3 vCar;\nbool stripe(float v, float a, float b){ return v > a && v < b; }\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float y = vCar.y, z = vCar.z, ax = abs(vCar.x); vec3 P = uP, S = uS, A = uA; vec3 c = P; if (uBroken > .5 && z < -2.2 && ax > .2 && (uBroken > 1.5 || vCar.x > 0.)) discard; ' + (SCHEMES[t.name] || '') + ' diffuseColor.rgb *= c; }');
   };
   m.customProgramCacheKey = () => 'livery-' + t.name;
   return m;
@@ -127,11 +141,24 @@ function addNumbers(t, car, paintMeshes){
   };
   put(new THREE.Vector3(0, 3, -2.25), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, -1), .26, .2);
   for (const s of [-1, 1]) put(new THREE.Vector3(s*3, .84, 1.15), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .34, .2);
+  addSponsors(t, put);
   // название команды обычным шрифтом: борта и торцы заднего крыла
   for (const s of [-1, 1]){
     put(new THREE.Vector3(s*3, .52, .25), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .9, .14, t.name.toUpperCase());
     put(new THREE.Vector3(s*3, .84, 2.5), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .46, .09, t.name.toUpperCase());
   }
+}
+// спонсоры придуманные: таких брендов не существует
+const SPONSORS = ['◆ KOMETA', '▲ NIMBUS', '● KRATER', '≡ ZEFIR', '◎ ORBITA', '✦ POLUS', '➤ VEKTOR'];
+function addSponsors(t, put){
+  const k = Math.max(0, TEAMS.findIndex(x => x.name === t.name));
+  const [a, b, c] = [0, 2, 4].map(o => SPONSORS[(k + o) % SPONSORS.length]);
+  for (const s of [-1, 1]){
+    put(new THREE.Vector3(s*3, .66, .85), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .62, .13, a);   // кожух мотора
+    put(new THREE.Vector3(s*3, .34, .75), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .55, .1, b);    // низ понтона
+    put(new THREE.Vector3(s*3, .4, -1.95), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 1, 0), .5, .09, c);   // нос
+  }
+  put(new THREE.Vector3(0, .86, 4), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), .8, .14, a);          // заднее крыло
 }
 // пилот: плечи, руки и шлем в цветах команды
 function addDriver(t, car){
@@ -205,6 +232,7 @@ function glbCar(t, compound, car, discMat){
   const painted = [];
   root.traverse(o => { if (o.isMesh && o.material === mats.paint) painted.push(o); });
   for (const o of painted) o.material = liveryMat(t, o, car);
+  root.traverse(o => { if (o.isMesh && o.material === mats.carbon) o.material = breakableCarbon(mats.carbon, o, car); });
   addNumbers(t, car, painted);
   // тормоза поворачиваются вместе с колесом, но не крутятся
   const brakes = [];
@@ -771,7 +799,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
     for (const c of [...car.children]) if (!keep.has(c)) car.remove(c);
     const glb = glbCar(t, compound, car, discMat);
     const driver = addDriver(t, car);
-    car.userData = {driver, wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
+    car.userData = {broken: car.userData.broken, driver, wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   car.userData = {wheels, flap, rain, flame, discMat};
@@ -809,7 +837,7 @@ scene.add(SPARKS.pts);
 // ======================= СОСТОЯНИЕ =======================
 let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], compound = COMPOUNDS[1];
 const st = {pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
-  last: null, best: null, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
+  last: null, best: null, ers: 1, dmg: {wing: 0, body: 0}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
 const bestKey = () => 'f1p_best_' + trackDef.id;
 
 function placeAt(i, lat = 0){
@@ -886,6 +914,16 @@ function toggleSound(){ muted = !muted; }
 const fmt = t => t == null ? '-:--.---' : `${Math.floor(t/60)}:${(t%60).toFixed(3).padStart(6, '0')}`;
 let gearInfo = {gear: 'N', rpm: 0};
 
+function damage(impact, fwd){
+  const now = performance.now();
+  if (impact < 6 || now < (st.hitUntil || 0)) return;
+  st.hitUntil = now + 600;
+  const k = impact - 6;
+  st.dmg.wing = Math.min(1, st.dmg.wing + k * 0.035);
+  st.dmg.body = Math.min(1, st.dmg.body + k * 0.014);
+  for (let n = 0; n < 4; n++) emitSparks(car.localToWorld(new THREE.Vector3((Math.random() - .5) * 1.6, .1, -2.6)), fwd, st.speed + 20);
+  flash(st.dmg.wing > .5 ? 'Крыло сломано! Заезжай на пит-стоп' : 'Удар! Есть повреждения', '#ff5050');
+}
 function step(dt){
   const {gas, brk, steer} = input();
   const v = st.speed, av = Math.abs(v);
@@ -901,11 +939,19 @@ function step(dt){
     if (v > 0.5) acc -= (PHYS.brakeBase + PHYS.brakeAero * v * v) * (surf === 'asphalt' ? 1 : 0.5);
     else acc -= 4;                                                  // задний ход
   }
+  // ERS: держишь кнопку — добавка мощности; заряжается при торможении и накате
+  const ers = (keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.ers) && gas && st.ers > 0 && v > 3 && !st.frozen && !st.pit;
+  st.ersOn = !!ers;
+  if (ers){ acc += 3.8; st.ers = Math.max(0, st.ers - 0.11 * dt); }
+  else if (brk && v > 15) st.ers = Math.min(1, st.ers + 0.16 * Math.min(1, v / 60) * dt);
+  else if (!gas && v > 15) st.ers = Math.min(1, st.ers + 0.04 * dt);
+  // повреждения: мотор и аэродинамика теряют эффективность
+  if (acc > 0) acc *= 1 - st.dmg.body * 0.35;
   st.speed += acc * dt;
   if (!gas && !brk && Math.abs(st.speed) < 0.3) st.speed = 0;
   st.speed = Math.max(st.speed, -8);
 
-  const grip = compound.grip * (1 - st.wear * PHYS.wearLoss) * (surf === 'gravel' ? 0.35 : surf === 'grass' ? 0.55 : 1);
+  const grip = (1 - st.dmg.wing * 0.3) * compound.grip * (1 - st.wear * PHYS.wearLoss) * (surf === 'gravel' ? 0.35 : surf === 'grass' ? 0.55 : 1);
   const aLat = (PHYS.gripBase + PHYS.gripAero * av * av) * grip;
   const yawRate = Math.min(PHYS.maxYaw, aLat / Math.max(av, 1)) * Math.min(av / 6, 1);
   st.yaw -= st.steer * yawRate * Math.sign(st.speed) * dt;
@@ -932,6 +978,7 @@ function step(dt){
   if (Math.abs(lat) > wall){
     st.pos.addScaledVector(right, Math.sign(lat)*wall - lat);
     const along = fwd.dot(T.DIR[i]), hit = Math.sqrt(Math.max(0, 1 - along*along));
+    damage(Math.abs(st.speed) * hit, fwd);
     st.speed *= 1 - Math.min(0.9, hit * 1.5 + 0.1);
     st.yaw = THREE.MathUtils.lerp(st.yaw, st.yaw + (along >= 0 ? 1 : -1) * -Math.sign(lat) * 0.2, 1);
   }
@@ -987,6 +1034,7 @@ function step(dt){
   }
   if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * 1.4;
   if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * 1.4, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61)); }
+  if (car.userData.broken) car.userData.broken.value = st.dmg.wing > .85 ? 2 : st.dmg.wing > .5 ? 1 : 0;
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
@@ -1031,7 +1079,7 @@ function hud(){
     $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${e.name} #${e.num}`).join('\n');
   } else $('lap').textContent = `${trackDef.name} · ${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`;
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
-  $('info').textContent = `Шины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
+  $('info').textContent = `ERS ${Math.round(st.ers * 100)}%${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
   $('drs').style.background = st.drs ? 'rgba(0,190,80,.9)' : inDRS(T, st.idx) ? 'rgba(200,160,0,.9)' : '';
   if (performance.now() > flashUntil){
     if (st.lapStart == null && !mode.laps){ const m = $('msg'); m.textContent = 'Разгонный круг: пересеки линию старта'; m.style.color = '#fff'; m.style.display = 'block'; }
@@ -1136,12 +1184,13 @@ function playerPit(dt){
   if (p.phase === 'in'){
     const u = THREE.MathUtils.smootherstep(Math.min(1, p.t / 1.6), 0, 1);
     st.pos.lerpVectors(p.from, box, u); st.yaw = p.yaw + dy * u;
-    crews[k].busy = performance.now() + 3200;
+    crews[k].busy = performance.now() + (st.dmg.wing > .15 || st.dmg.body > .15 ? 5400 : 3400);
     if (p.t >= 1.6){ p.phase = 'service'; p.t = 0; }
   } else if (p.phase === 'service'){
-    st.pos.copy(box); st.yaw = trackYaw; st.lift = p.t > .2 && p.t < 2.2 ? .12 : 0;
+    st.pos.copy(box); st.yaw = trackYaw; st.lift = p.t > .2 && p.t < (st.dmg.wing > .15 || st.dmg.body > .15 ? 4.2 : 2.2) ? .12 : 0;
     flash(`ПИТ-СТОП ${p.t.toFixed(1)} с · ставим «${st.nextTyre.name}»`, '#ffd400');
-    if (p.t >= 2.4){
+    if (p.t >= 2.4 + (st.dmg.wing > .15 || st.dmg.body > .15 ? 2 : 0)){
+      st.dmg = {wing: 0, body: 0}; st.ers = Math.min(1, st.ers + .2);
       compound = st.nextTyre; st.wear = 0; setRings(car, compound);
       p.phase = 'out'; p.t = 0; flash('Вперёд!', '#2ecc40');
     }
@@ -1288,10 +1337,12 @@ function collide(){
     if (dx*dx + dz*dz > 36 || Math.abs(p.y - st.pos.y) > 2) continue;
     const ahead = dx*f.x + dz*f.z, side = dx*r.x + dz*r.z;
     if (Math.abs(ahead) > 5.3 || Math.abs(side) > 1.95 || st.pit) continue;
+    const closing = Math.abs(Math.abs(st.speed) - b.v);
     if (Math.abs(side) > 1.1 || Math.abs(ahead) < 3.5){
+      damage(closing * .5, new THREE.Vector3(f.x, 0, f.z));
       const push = (1.95 - Math.abs(side)) * (side > 0 ? -1 : 1);
       st.pos.x += r.x * push; st.pos.z += r.z * push; st.speed *= .995;
-    } else if (ahead > 0){ st.speed = Math.min(st.speed, b.v * .9); b.v += 1.5; }
+    } else if (ahead > 0){ damage(st.speed - b.v, new THREE.Vector3(f.x, 0, f.z)); st.speed = Math.min(st.speed, b.v * .9); b.v += 1.5; }
     else b.v = Math.min(b.v, Math.abs(st.speed) * .9);
   }
 }
@@ -1366,7 +1417,7 @@ $('go').onclick = () => {
   if (car) scene.remove(car);
   car = buildCar(team, compound); scene.add(car);
   placeAt((T.N - 12) % T.N, -3);
-  Object.assign(st, {pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
+  Object.assign(st, {ers: 1, dmg: {wing: 0, body: 0}, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
   buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
