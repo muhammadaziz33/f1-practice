@@ -57,7 +57,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1535';
+const BUILD = '1223-1538';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -78,7 +78,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1535</div>
+  <div class="credit">Версия 1223-1538</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
 </div>
 
@@ -262,6 +262,31 @@ function person(t, pose, withHelmet){
   if (withHelmet){ const h = helmet(t, .15); h.position.set(0, 1.66, -.02); g.add(h); }
   return g;
 }
+// боковина шины: цветные дуги по составу и надписи (бренд придуманный)
+const TYRE_TEX = {};
+function tyreTex(comp){
+  if (TYRE_TEX[comp.id]) return TYRE_TEX[comp.id];
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d'), col = hex(comp.color), R = 256 / .34, label = {S: 'SOFT', M: 'MEDIUM', H: 'HARD'}[comp.id];
+  g.translate(256, 256);
+  g.strokeStyle = col; g.lineCap = 'butt';
+  g.lineWidth = .014 * R;
+  for (const a of [0, Math.PI]){ g.beginPath(); g.arc(0, 0, .305 * R, a + .62, a + Math.PI - .62); g.stroke(); }
+  const curved = (text, centre, size, color) => {
+    g.font = `italic 900 ${size}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
+    const r = .303 * R, widths = [...text].map(ch => g.measureText(ch).width + 2), total = widths.reduce((a, b) => a + b, 0);
+    let a = centre - total / r / 2;
+    [...text].forEach((ch, i) => {
+      a += widths[i] / r / 2;
+      g.save(); g.rotate(a); g.translate(0, -r); g.fillText(ch, 0, 0); g.restore();
+      a += widths[i] / r / 2;
+    });
+  };
+  curved('KOMETA', 0, 40, '#ffffff'); curved('KOMETA', Math.PI, 40, '#ffffff');
+  curved(label, Math.PI/2, 30, col); curved(label, -Math.PI/2, 30, col);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+  return TYRE_TEX[comp.id] = tx;
+}
 function glbCar(t, compound, car, discMat){
   const root = CAR_GLB.clone(true);
   const mats = {
@@ -288,7 +313,7 @@ function glbCar(t, compound, car, discMat){
     car.add(g); spin.attach(o);
     const half = (front ? .34 : .44) / 2;
     for (const k of [-1, 1]){
-      const ring = new THREE.Mesh(new THREE.RingGeometry(.262, .285, 40), new THREE.MeshBasicMaterial({color: compound.color}));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(.262, .34, 64), new THREE.MeshBasicMaterial({map: tyreTex(compound), transparent: true, depthWrite: false, color: 0xdddddd}));
       ring.position.x = k*(half + .004); ring.rotation.y = k*Math.PI/2; spin.add(ring);
     }
     return {g, spin, front, key};
@@ -1256,7 +1281,7 @@ function updateCrews(dt){
 }
 
 // ---------- пит-стоп игрока ----------
-function setRings(c, comp){ for (const w of c.userData.wheels || []) w.spin.traverse(o => { if (o.geometry?.type === 'RingGeometry') o.material.color.setHex(comp.color); }); }
+function setRings(c, comp){ for (const w of c.userData.wheels || []) w.spin.traverse(o => { if (o.geometry?.type === 'RingGeometry' && o.material.map) o.material.map = tyreTex(comp); }); }
 function playerPit(dt){
   const k = TEAMS.indexOf(team), bi = boxIndex(k);
   if (!inPitRange(st.idx)){ st.served = false; }
