@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-0155';
+const BUILD = '1224-0209';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-0155</div>
+  <div class="credit">Версия 1224-0209</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Спа: «Circuit de Spa-Francorchamps 2022 layout», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
@@ -546,17 +546,19 @@ function clearPitLane(model){
   });
 }
 // настоящая высота дороги 3D-модели поперёк трассы: без неё на наклонах машина уходит под асфальт
-const BANK_N = 29, BANK_STEP = 1;   // от -14 до +14 м
+const BANK_N = 41, BANK_STEP = 1;   // от -20 до +20 м
+// всё, по чему можно проехать: асфальт, поребрики, трава, гравий
+const GROUND = /^(road|asph|ext_road|grass|GRASS|sand|gravel|grvl|kerb|CURB|curb|carpet|grs|whiteline|line|rmbl|srdt|rdax)/;
 function buildBank(model, T){
-  const h = new Float32Array(T.N * BANK_N).fill(NaN), cells = new Map(), key = (x, z) => Math.floor(x/8) + ',' + Math.floor(z/8);
+  const found = Array.from({length: T.N * BANK_N}, () => []), cells = new Map(), key = (x, z) => Math.floor(x/8) + ',' + Math.floor(z/8), mid = (BANK_N-1)/2;
   for (let i = 0; i < T.N; i++) for (let k = 0; k < BANK_N; k++){
-    const l = (k - (BANK_N-1)/2) * BANK_STEP, x = T.S[i].x + T.RIGHT[i].x*l, z = T.S[i].z + T.RIGHT[i].z*l, c = key(x, z);
+    const l = (k - mid) * BANK_STEP, x = T.S[i].x + T.RIGHT[i].x*l, z = T.S[i].z + T.RIGHT[i].z*l, c = key(x, z);
     (cells.get(c) || cells.set(c, []).get(c)).push(i*BANK_N + k, x, z);
   }
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
   model.updateMatrixWorld(true);
   model.traverse(o => {
-    if (!o.isMesh || !/^(road|asph|ext_road)/.test(o.material.name)) return;
+    if (!o.isMesh || !GROUND.test(o.material.name)) return;
     const pos = o.geometry.attributes.position, idx = o.geometry.index.array;
     for (let t = 0; t < idx.length; t += 3){
       A.fromBufferAttribute(pos, idx[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(pos, idx[t+1]).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(pos, idx[t+2]).applyMatrix4(o.matrixWorld);
@@ -569,36 +571,57 @@ function buildBank(model, T){
             const u = ((B.z-C.z)*(x-C.x) + (C.x-B.x)*(z-C.z)) / det, v = ((C.z-A.z)*(x-C.x) + (A.x-C.x)*(z-C.z)) / det;
             if (u < -.02 || v < -.02 || u + v > 1.02) continue;
             const id = list[n], d = u*A.y + v*B.y + (1-u-v)*C.y - T.S[Math.floor(id / BANK_N)].y;
-            if (Math.abs(d) < 1.8 && !(d <= h[id])) h[id] = d;   // мосты и соседние дороги не берём
+            if (Math.abs(d) < 5) found[id].push(d);
           }
         }
     }
   });
-  // где асфальта нет (трава, край), держим высоту ближайшей точки дороги
-  const mid = (BANK_N-1)/2;
+  // от середины дороги к краям берём самую верхнюю поверхность, которая плавно продолжает соседнюю:
+  // так машина не тонет в траве и поребриках, но и не запрыгивает на мост
+  const h = new Float32Array(T.N * BANK_N);
+  const pick = (list, prev, up, down) => { let best = null; for (const d of list) if (d - prev < up && prev - d < down && (best === null || d > best)) best = d; return best ?? prev; };
+  // середину ведём вдоль трассы: берём поверхность, ближайшую к высоте предыдущей точки,
+  // поэтому соседняя дорога выше или ниже не даёт скачка, а настоящие горбы не срезаются
+  let last = T.S[0].y;
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < T.N; i++){
+    const prev = last - T.S[i].y, list = found[i*BANK_N + mid];
+    let best = null; for (const d of list) if (best === null || Math.abs(d - prev) < Math.abs(best - prev)) best = d;
+    if (best === null || Math.abs(best - prev) > 1) best = list.find(d => Math.abs(d) < .6) ?? prev;
+    h[i*BANK_N + mid] = best; last = T.S[i].y + best;
+  }
   for (let i = 0; i < T.N; i++){
-    const row = h.subarray(i*BANK_N, (i+1)*BANK_N);
-    if (isNaN(row[mid])) row[mid] = 0;
-    for (let k = mid+1; k < BANK_N; k++) if (isNaN(row[k])) row[k] = row[k-1];
-    for (let k = mid-1; k >= 0; k--) if (isNaN(row[k])) row[k] = row[k+1];
+    const row = i*BANK_N;
+    for (let k = mid+1; k < BANK_N; k++) h[row + k] = pick(found[row + k], h[row + k-1], k - mid > T.W/2 ? 1.3 : .6, 1.2);
+    for (let k = mid-1; k >= 0; k--) h[row + k] = pick(found[row + k], h[row + k+1], mid - k > T.W/2 ? 1.3 : .6, 1.2);
   }
-  // где над дорогой идёт вторая полоса асфальта, замер прыгает на метр: такие выбросы заменяем соседними
-  for (let k = 0; k < BANK_N; k++){
-    const col = Array.from({length: T.N}, (_, i) => T.S[i].y + h[i*BANK_N + k]);
-    for (let i = 0; i < T.N; i++){
-      const near = []; for (let d = -14; d <= 14; d++) near.push(col[(i + d + T.N) % T.N]);
-      near.sort((a, b) => a - b);
-      // на ровном подъёме серединное значение совпадает с самой точкой, поэтому склоны не срезаются
-      if (Math.abs(col[i] - near[14]) > .35) h[i*BANK_N + k] = near[14] - T.S[i].y;
-    }
-  }
-  T.bank = h;
+  T.bank = h; T.ground = found;
 }
 function bankAt(i, lat, t = 0, track = T){
   if (!track?.bank) return 0;
   const k = THREE.MathUtils.clamp(lat / BANK_STEP + (BANK_N-1)/2, 0, BANK_N-1.001), k0 = Math.floor(k), f = k - k0;
   const row = j => { const b = ((j % track.N) + track.N) % track.N * BANK_N + k0; return track.bank[b]*(1-f) + track.bank[b+1]*f; };
   return t ? row(i)*(1-t) + row(i+1)*t : row(i);
+}
+// куски асфальта, висящие в метре над дорогой (остатки другой конфигурации), убираем
+function dropSlabs(model, T){
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  model.traverse(o => {
+    if (!o.isMesh || !/^(road|asph)/.test(o.material.name)) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index.array, keep = [];
+    for (let t = 0; t < idx.length; t += 3){
+      A.fromBufferAttribute(pos, idx[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(pos, idx[t+1]).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(pos, idx[t+2]).applyMatrix4(o.matrixWorld);
+      const x = (A.x+B.x+C.x)/3, y = (A.y+B.y+C.y)/3, z = (A.z+B.z+C.z)/3;
+      let best = -1, near = 400;
+      for (let i = 0; i < T.N; i++){ const d = (x-T.S[i].x)**2 + (z-T.S[i].z)**2; if (d < near){ near = d; best = i; } }
+      let slab = false;
+      if (best >= 0){
+        const l = (x-T.S[best].x)*T.RIGHT[best].x + (z-T.S[best].z)*T.RIGHT[best].z, over = y - T.S[best].y - bankAt(best, l, 0, T);
+        slab = Math.abs(l) < T.W/2 + 1 && over > .6 && over < 2.5;
+      }
+      if (!slab) keep.push(idx[t], idx[t+1], idx[t+2]);
+    }
+    if (keep.length !== idx.length){ o.geometry = o.geometry.clone(); o.geometry.setIndex(keep); }
+  });
 }
 function clearRoad(model, T){
   const P = new THREE.Vector3(), near = p => {
@@ -641,9 +664,9 @@ function clearRoad(model, T){
   });
 }
 const TRACK_GLB = {};
-let trackAsked = null;
+const trackAsked = {};
 const loadTrackModel = def => !def.model || quality.cars === 0 || TRACK_GLB[def.id] ? Promise.resolve() :
-  trackAsked ||= new Promise(done => carLoader.load(def.model, g => { g.scene.position.y = -(def.dy || 0); TRACK_GLB[def.id] = g.scene; done(); }, undefined, () => { trackAsked = null; done(); }));
+  trackAsked[def.id] ||= new Promise(done => carLoader.load(def.model, g => { g.scene.position.y = -(def.dy || 0); TRACK_GLB[def.id] = g.scene; done(); }, undefined, () => { delete trackAsked[def.id]; done(); }));
 
 const F1_TEAMS = [
   {name:'Ferrari', num:16, p:0xd40000, s:0x111111, a:0xffd400, pat:'split'},
@@ -981,6 +1004,7 @@ function renderTrack(T){
   if (model){
     if (!model.userData.cleared){ clearRoad(model, T); clearPitLane(model); model.userData.cleared = true; }
     buildBank(model, T);
+    if (!model.userData.slabs){ dropSlabs(model, T); model.userData.slabs = true; }
     const m = model.clone(true);
     m.traverse(o => { if (!o.isMesh) return; o.receiveShadow = /^(road|asph)/.test(o.material.name); if (o.receiveShadow){ o.material.map = null; o.material.roughness = .95; o.material.userData.tint = .018; o.material.color.setScalar(.018); o.material.needsUpdate = true; } if (o.material.name === 'roada') G.userData.road = o.material; });
     G.add(m);
