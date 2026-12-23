@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1941';
+const BUILD = '1223-2016';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,9 +121,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1941</div>
+  <div class="credit">Версия 1223-2016</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
-  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
+  <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
 
 <div id="settings">
@@ -172,6 +172,14 @@ function loadFullCar(){                       // на низкой график�
   carLoader.load('car.glb?v=3', g => { CAR_GLB = g.scene; window.F1 && (window.F1.glb = true); }, undefined, modelFailed);
 }
 loadFullCar();
+// болиды 2026 с ливреями: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены для телефона)
+const TEAM_FILES = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclaren', 'Mercedes':'mercedes', 'Aston Martin':'aston'};
+const TEAM_GLB = {}, teamAsked = {};
+function loadTeamCar(name){
+  const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
+  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=1`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
+    e => { modelFailed(e); teamAsked[name] = null; done(null); }));
+}
 // прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен, убраны чужие надписи)
 let CAB_GLB = null;   // руль, колонка и сиденье LMP1
 let LMP_GLB = null;
@@ -1102,6 +1110,49 @@ function dressModelCockpit(t, steer, cabin){
 }
 
 // Прототип LMP1: закрытый кокпит, крылья над колёсами, киль и широкое заднее крыло
+function makeBreakable(car, wheels, key, front, rear){
+  const broken = (car.userData.broken ||= {value: 0}), rearOff = (car.userData.rearOff ||= {value: 0});
+  car.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(car.matrixWorld).invert(), wheelsSet = new Set();
+  for (const w of wheels) w.g.traverse(o => wheelsSet.add(o));
+  car.traverse(o => {
+    if (!o.isMesh || wheelsSet.has(o)) return;
+    const m = o.material.clone(), toCar = inv.clone().multiply(o.matrixWorld);
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken, uRear: rearOff});
+      sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform float uBroken, uRear;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('void main() {', `void main() {\n if (${front}) discard;\n if (${rear}) discard;`);
+    };
+    m.customProgramCacheKey = () => 'break-' + key;
+    o.material = m;
+  });
+}
+function teamCar(t, car, wheelScreen = true){
+  const root = TEAM_GLB[t.name].clone(true);
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+  const W = [];
+  root.traverse(o => { const m = /^wheel\.?(Ft|Bk)\.?(L|R)$/.exec(o.name); if (m) W.push({o, front: m[1] === 'Ft', key: m[1] + m[2]}); });
+  const fronts = W.filter(w => w.front).map(w => w.o.getWorldPosition(new THREE.Vector3()));
+  const at = fronts.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(fronts.length || 1);
+  const holder = new THREE.Group(); holder.add(root); holder.position.set(-at.x, .36 - at.y, -1.62 - at.z);
+  car.add(holder); car.updateMatrixWorld(true);
+  const wheels = W.map(({o, front, key}) => {
+    const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+    o.getWorldPosition(g.position); car.worldToLocal(g.position);
+    car.add(g); car.updateMatrixWorld(true); spin.attach(o);
+    return {g, spin, front, key};
+  });
+  makeBreakable(car, wheels, 'team', 'uBroken > .5 && vCar.z < -2.2 && abs(vCar.x) > .2 && (uBroken > 1.5 || vCar.x > 0.)', 'uRear > .5 && vCar.z > 2.05 && vCar.y > .58');
+  let steer = null; const sw = root.getObjectByName('steer');
+  if (sw){
+    car.updateMatrixWorld(true);
+    steer = new THREE.Group(); sw.getWorldPosition(steer.position); car.worldToLocal(steer.position);
+    car.add(steer); steer.attach(sw);
+    if (wheelScreen) dressWheel(steer);
+  }
+  return {wheels, steer};
+}
 function glbLmp(t, compound, car){
   const gloss = {roughness: .45, metalness: .15, clearcoat: .4, clearcoatRoughness: .25};
   const paint = c => new THREE.MeshPhysicalMaterial({color: c, side: THREE.DoubleSide, ...gloss});
@@ -1147,22 +1198,7 @@ function glbLmp(t, compound, car){
     label(t.name.toUpperCase(), .95, .15, k*.04, .95, .75, k*Math.PI/2, 0, undefined, '#' + (new THREE.Color(t.p).getHSL({}).l > .5 ? '141414' : 'ffffff'));
     label('KOMETA', .7, .12, k*.9, .4, .2, k*Math.PI/2);
   }
-  // то, что отлетает при аварии: передний бампер и заднее антикрыло
-  const broken = (car.userData.broken ||= {value: 0}), rearOff = (car.userData.rearOff ||= {value: 0});
-  car.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(car.matrixWorld).invert(), wheelsSet = new Set();
-  for (const w of wheels) w.g.traverse(o => wheelsSet.add(o));
-  car.traverse(o => {
-    if (!o.isMesh || wheelsSet.has(o)) return;
-    const m = o.material.clone(), toCar = inv.clone().multiply(o.matrixWorld);
-    m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, {uToCar: {value: toCar}, uBroken: broken, uRear: rearOff});
-      sh.vertexShader = 'uniform mat4 uToCar;\nvarying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCar = (uToCar * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'uniform float uBroken, uRear;\nvarying vec3 vCar;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (uBroken > 1.5 && vCar.z < -1.98) discard;\n if (uRear > .5 && vCar.z > 2.3 && vCar.y > .82) discard;');
-    };
-    m.customProgramCacheKey = () => 'lmp-break';
-    o.material = m;
-  });
+  makeBreakable(car, wheels, 'lmp', 'uBroken > 1.5 && vCar.z < -1.98', 'uRear > .5 && vCar.z > 2.3 && vCar.y > .82');
   return {wheels, canopy: root.getObjectByName('canopy'), splitter: root.getObjectByName('splitter')};
 }
 
@@ -1544,6 +1580,13 @@ function buildCar(t, compound = COMPOUNDS[1]){
     const lmp = buildClosed(t, compound, car, discMat);
     const driver = addDriver(t, car);                // руки в перчатках на руле
     car.userData = {broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, rearWing: lmp.rearWing, flap: new THREE.Object3D(), rain, flame, discMat};
+    return car;
+  }
+  if (classId === 'f1' && TEAM_GLB[t.name]){
+    for (const c of [...car.children]) if (c !== flame && c !== rain) car.remove(c);
+    const glb = teamCar(t, car);
+    const driver = addDriver(t, car);
+    car.userData = {broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: glb.wheels, steer: glb.steer, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
   }
   if (carModel(quality.cars === 0)){
@@ -2365,6 +2408,13 @@ function setupRace(){
       const parts = buildClosed(e.t, compound, hi, new THREE.MeshStandardMaterial({color: 0x2a2020}));
       hi.traverse(o => { o.castShadow = false; });
       hi.userData.wheels = parts.wheels; hi.visible = false; group.add(hi);
+    } else if (classId === 'f1' && TEAM_GLB[e.t.name] && quality.cars > 0){
+      hi = new THREE.Group();
+      const parts = teamCar(e.t, hi, false), driver = addDriver(e.t, hi);
+      driver.userData.pose(0, parts.steer ? parts.steer.position : new THREE.Vector3(0, .61, -.61));
+      hi.traverse(o => { o.castShadow = false; });
+      hi.userData.broken = hi.userData.broken || {value: 0};
+      hi.userData.wheels = parts.wheels; hi.visible = false; group.add(hi);
     } else if (carModel(quality.cars < 2)){
       hi = new THREE.Group();
       const disc = new THREE.MeshStandardMaterial({color: 0x2a2020});
@@ -2811,7 +2861,14 @@ cards($('classes'), CLASSES, c => `<span>${c.name}<br><small>${c.sub}</small></s
 function openMenu(){ releaseAll(); st.running = false; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
-$('go').onclick = () => {
+$('go').onclick = async () => {
+  if (classId === 'f1'){                        // модели команд качаются перед заездом
+    startSound();
+    const names = mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
+    const label = $('go').textContent; $('go').textContent = 'Загрузка болидов…'; $('go').disabled = true;
+    await Promise.all(names.map(loadTeamCar));
+    $('go').textContent = label; $('go').disabled = false;
+  }
   if (tilt.on) useTilt();
   if (matchMedia('(pointer:coarse)').matches) goFullscreen();
   startSound();
