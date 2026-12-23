@@ -95,7 +95,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1223-1912';
+const BUILD = '1223-1916';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -121,7 +121,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1223-1912</div>
+  <div class="credit">Версия 1223-1916</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
 </div>
@@ -1546,6 +1546,8 @@ function startSound(){
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const band = ctx.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = .8;
     const noiseG = gain(0, f); src.connect(band); band.connect(noiseG); src.start();
+    const brakeF = ctx.createBiquadFilter(); brakeF.type = 'bandpass'; brakeF.frequency.value = 2600; brakeF.Q.value = 2.5;
+    const brakeG = gain(0, ctx.destination); src.connect(brakeF); brakeF.connect(brakeG);
     // свист турбины и вой гибридной системы — мимо искажения, чтобы оставались чистыми
     const turboG = gain(0, out), turbo = osc('sine', turboG), hybridG = gain(0, out), hybrid = osc('triangle', hybridG);
     // настоящий V8: зацикленный кусок записи Williams FW32, высота меняется по оборотам
@@ -1558,7 +1560,7 @@ function startSound(){
       const v12 = ctx.createBufferSource(); v12.buffer = buf; v12.loop = true; const g12 = gain(0, ctx.destination); v12.connect(g12); v12.start();
       audio.v12 = v12; audio.v12G = g12;
     }).catch(e => console.warn('v12', e));
-    audio = {ctx, v8G, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, lfo, lfoDepth, kind: null, gear: null, shift: 0};
+    audio = {ctx, brakeG, noiseBuf: buf, v8G, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, lfo, lfoDepth, kind: null, gear: null, shift: 0};
   } catch(e){}
 }
 function engineSound(gas, brk){
@@ -1571,23 +1573,38 @@ function engineSound(gas, brk){
     A.shaper.curve = Float32Array.from({length: 512}, (_, i) => Math.tanh((i/255.5 - 1)*E.drive));
     A.subG.gain.value = E.sub; A.lfoDepth.gain.value = .55*E.rough;
   }
-  if (gearInfo.gear !== A.gear){ if (+gearInfo.gear > +A.gear) A.shift = now + .07; A.gear = gearInfo.gear; }   // щелчок переключения
+  if (gearInfo.gear !== A.gear){
+    if (+gearInfo.gear > +A.gear) A.shift = now + .07;                                // щелчок переключения вверх
+    else if (brk && +gearInfo.gear < +A.gear){ A.blip = now + .09; downshiftPop(A, now); }   // перегазовка вниз
+    A.gear = gearInfo.gear;
+  }
   const av = Math.abs(st.speed);
   // при торможении тон плавно падает со скоростью: без скачков на каждой передаче вниз («вау-вау»)
-  const r = brk && av > .5 ? .08 + .32*Math.min(1, av/90) : av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
+  const r = brk && av > .5 ? .18 + .3*Math.min(1, av/80) + .4*Math.max(0, gearInfo.rpm - .35) : av < .5 ? (gas ? .45 : 0) : gearInfo.rpm;
   const freq = (E.idle + r*(E.top - E.idle)) / E.div, k = Math.min(1, av/90);
   const set = (param, v, t = .03) => param.setTargetAtTime(v, now, t);
-  set(A.o1.frequency, freq, brk ? .15 : .015); set(A.o2.frequency, freq*(kind === 'f1' ? 1.013 : .5) + 1.5, .015); set(A.lfo.frequency, freq/3*(1 + Math.random()*.04), .02); set(A.sub.frequency, freq*.25, .02);
+  set(A.o1.frequency, freq, brk ? .05 : .015); set(A.o2.frequency, freq*(kind === 'f1' ? 1.013 : .5) + 1.5, .015); set(A.lfo.frequency, freq/3*(1 + Math.random()*.04), .02); set(A.sub.frequency, freq*.25, .02);
   set(A.f.frequency, E.cut[0] + (E.cut[1] - E.cut[0])*(gas ? .55 + r*.45 : r*.35), .05);
   set(A.band.frequency, freq*3); set(A.noiseG.gain, E.noise*(gas ? 1 : .5 + (brk ? .3 : 0)), .05);
   set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
   set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
-  const on = muted || !st.running ? 0 : (gas ? 1 : .6)*(now < A.shift ? .3 : 1);
+  const blip = now < (A.blip || 0);
+  const on = muted || !st.running ? 0 : (gas ? 1 : brk ? .95 : .7)*(now < A.shift ? .3 : blip ? 1.25 : 1);
   const real = kind === 'f1' ? A.v8 : A.v12;      // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  if (real) set(real.playbackRate, kind === 'f1' ? .55 + r*1.2 : .45 + r*.62, brk ? .15 : .04);
+  if (real) set(real.playbackRate, (kind === 'f1' ? .55 + r*1.2 : .45 + r*.62)*(blip ? 1.12 : 1), brk ? .045 : .04);
   set(A.v8G.gain, real && kind === 'f1' ? on*(.3 + r*.2) : 0, .02);
   if (A.v12G) set(A.v12G.gain, real && kind === 'lmp' ? on*(.32 + r*.22) : 0, .02);
+  // визг шин и тормозов
+  set(A.brakeG.gain, brk && st.speed > 4 && !muted && st.running ? .11*Math.min(1, av/55) : 0, .05);
+}
+// хлопок выхлопа при переключении вниз
+function downshiftPop(A, now){
+  if (muted || !st.running) return;
+  const src = A.ctx.createBufferSource(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain();
+  src.buffer = A.noiseBuf; f.type = 'lowpass'; f.frequency.value = 900;
+  g.gain.setValueAtTime(.35, now); g.gain.exponentialRampToValueAtTime(.001, now + .11);
+  src.connect(f); f.connect(g); g.connect(A.ctx.destination); src.start(now, Math.random()*.5, .12);
 }
 function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
 
@@ -2699,7 +2716,7 @@ function frame(now){
     const t = now / 1000 * 0.04, c = T.S[0];
     camera.position.set(c.x + Math.cos(t) * 160, c.y + 60, c.z + Math.sin(t) * 160);
     camera.lookAt(c); sun.position.copy(c).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(c);
-    if (audio){ audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v8G.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v12G?.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); }
+    if (audio){ audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v8G.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v12G?.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.brakeG.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); }
   }
   if (quality.bloom && composer) composer.render(); else renderer.render(scene, camera);
   showFps(now);
