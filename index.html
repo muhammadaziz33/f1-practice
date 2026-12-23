@@ -1006,7 +1006,8 @@ function step(dt){
   const surf = st.surface, rolling = surf === 'gravel' ? Math.min(9, 1.5 + Math.abs(v) * 0.25) : surf === 'grass' ? Math.min(4, 0.5 + Math.abs(v) * 0.12) : 0;
   const drag = PHYS.drag * (st.drs ? PHYS.drsDrag : 1) * v * Math.abs(v);
   let acc = -drag - Math.sign(v) * (rolling + 0.4);
-  if (gas && v >= -0.5) acc += Math.min(PHYS.traction, PHYS.engine / (Math.max(v, 0) + 20)) * (surf === 'asphalt' ? 1 : 0.6);
+  if (gas && v < -0.5) acc += 16;                                  // катимся назад: газ останавливает
+  else if (gas) acc += Math.min(PHYS.traction, PHYS.engine / (Math.max(v, 0) + 20)) * (surf === 'asphalt' ? 1 : 0.6);
   if (brk){
     if (v > 0.5) acc -= (PHYS.brakeBase + PHYS.brakeAero * v * v) * (surf === 'asphalt' ? 1 : 0.5);
     else acc -= 4;                                                  // задний ход
