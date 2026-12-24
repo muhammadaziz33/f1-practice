@@ -104,6 +104,9 @@
   .touch button{pointer-events:auto;flex:none;touch-action:none}
   body.editbtn .touch{display:flex !important;z-index:41}
   body.editbtn .touch button{outline:2px dashed #ffd400;outline-offset:2px;cursor:move}
+  body.editbtn .touch button.picked{outline:3px solid #2ee66b}
+  #editBar p{margin:0}
+  #editBar button:disabled{opacity:.35}
   body.editbtn.wide.touchui #tr{display:grid !important}
   body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
 </style>
@@ -123,7 +126,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1521';
+const BUILD = '1224-1528';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -158,7 +161,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1521</div>
+  <div class="credit">Версия 1224-1528</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -184,7 +187,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="closeSet">Готово</button>
 </div>
-<div id="editBar"><p>Тяни пальцем каждую кнопку куда удобно</p><div><button id="btnDone">Готово</button><button id="btnReset">Сбросить</button></div></div>
+<div id="editBar"><p>Тяни пальцем каждую кнопку куда удобно</p><p id="btnName"></p><div><button id="btnMinus">−</button><button id="btnPlus">+</button></div><div><button id="btnDone">Готово</button><button id="btnReset">Сбросить</button></div></div>
 <div id="fps" class="panel"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -3522,7 +3525,7 @@ if (tg){ tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVe
 
 // ======================= СВОИ КНОПКИ =======================
 // размер, яркость и место каждой группы; место запоминается отдельно для книжного и горизонтального экрана
-const btnCfg = {size: 1, alpha: 1, pos: {tall: {}, wide: {}}};
+const btnCfg = {size: 1, alpha: 1, pos: {tall: {}, wide: {}}, scale: {tall: {}, wide: {}}};
 try { const c = JSON.parse(localStorage.getItem('f1p_buttons')); if (c) Object.assign(btnCfg, c); } catch(e){}
 const saveButtons = () => store('f1p_buttons', JSON.stringify(btnCfg));
 const orient = () => document.body.classList.contains('wide') ? 'wide' : 'tall';
@@ -3531,7 +3534,7 @@ function applyButtons(){
   let below = 0;                                               // верх группы, лежащей ниже
   for (const g of document.querySelectorAll('.touch')){
     const list = [...g.querySelectorAll('button')];
-    for (const b of list){ b.style.width = b.style.height = b.style.fontSize = b.style.translate = ''; b.style.opacity = btnCfg.alpha; }
+    for (const b of list){ b.style.width = b.style.height = b.style.fontSize = b.style.translate = b.style.scale = ''; b.style.opacity = btnCfg.alpha; }
     g.style.translate = '';
     const base = list.map(b => [b.offsetWidth, parseFloat(getComputedStyle(b).fontSize)]);
     const shown = base.filter(([w]) => w), wide = shown.reduce((n, [w]) => n + w, 0);
@@ -3549,8 +3552,11 @@ function applyButtons(){
       if (!b.offsetWidth) continue;
       let [x, y] = btnCfg.pos[orient()]?.[b.dataset.k] || [0, 0];
       const left = g.offsetLeft + b.offsetLeft, top = g.offsetTop + lift + b.offsetTop;
-      x = THREE.MathUtils.clamp(x, -left, W - left - b.offsetWidth);
-      y = THREE.MathUtils.clamp(y, -top, H - top - b.offsetHeight);
+      const s = btnCfg.scale[orient()]?.[b.dataset.k] || 1;   // свой размер: растёт от центра и не сдвигает соседей
+      const gx = (s - 1) * b.offsetWidth / 2, gy = (s - 1) * b.offsetHeight / 2;
+      x = THREE.MathUtils.clamp(x, gx - left, W - left - b.offsetWidth - gx);
+      y = THREE.MathUtils.clamp(y, gy - top, H - top - b.offsetHeight - gy);
+      b.style.scale = s;
       b.style.translate = `${x}px ${y}px`; b.dataset.x = x; b.dataset.y = y;
     }
   }
@@ -3561,15 +3567,31 @@ function renderButtons(){
     row('Размер', btnCfg.size, [['Мелкие', .8], ['Обычные', 1], ['Крупные', 1.2], ['Огромные', 1.4]], set('size')),
     row('Яркость', btnCfg.alpha, [['Бледные', .5], ['Обычные', 1]], set('alpha')));
 }
-const editButtons = on => { releaseAll(); document.body.classList.toggle('editbtn', on); applyButtons(); };
+let picked = null;                                            // кнопка, которой сейчас меняют размер
+function pickButton(el){
+  picked?.classList.remove('picked'); picked = el; el?.classList.add('picked');
+  const s = el ? btnCfg.scale[orient()]?.[el.dataset.k] || 1 : 1;
+  const names = {gas: 'Газ', brake: 'Тормоз', left: 'Влево', right: 'Вправо', cam: 'Камера', snd: 'Звук', pit: 'Боксы', menu: 'Меню'};
+  $('btnName').textContent = el ? `${names[el.dataset.k] || el.textContent.trim()}: ${Math.round(s * 100)}%` : 'Нажми кнопку, чтобы изменить размер';
+  $('btnMinus').disabled = !el || s <= .6; $('btnPlus').disabled = !el || s >= 2;
+}
+function resizePicked(step){
+  if (!picked) return;
+  const all = (btnCfg.scale[orient()] ||= {}), k = picked.dataset.k;
+  all[k] = Math.round(THREE.MathUtils.clamp((all[k] || 1) + step, .6, 2) * 10) / 10;
+  saveButtons(); applyButtons(); pickButton(picked);
+}
+$('btnMinus').onclick = () => resizePicked(-.1);
+$('btnPlus').onclick = () => resizePicked(.1);
+const editButtons = on => { releaseAll(); document.body.classList.toggle('editbtn', on); applyButtons(); pickButton(null); };
 $('btnEdit').onclick = () => editButtons(true);
 $('btnDone').onclick = () => editButtons(false);
-$('btnReset').onclick = () => { btnCfg.pos = {tall: {}, wide: {}}; saveButtons(); applyButtons(); };
+$('btnReset').onclick = () => { btnCfg.pos = {tall: {}, wide: {}}; btnCfg.scale = {tall: {}, wide: {}}; saveButtons(); applyButtons(); pickButton(picked); };
 for (const el of document.querySelectorAll('.touch button')){
   let from = null;
   el.addEventListener('pointerdown', e => {
     if (!document.body.classList.contains('editbtn')) return;
-    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    e.preventDefault(); el.setPointerCapture(e.pointerId); pickButton(el);
     from = {px: e.clientX, py: e.clientY, x: +el.dataset.x || 0, y: +el.dataset.y || 0};
   });
   el.addEventListener('pointermove', e => {
