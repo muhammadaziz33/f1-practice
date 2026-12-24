@@ -106,7 +106,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1431';
+const BUILD = '1224-1436';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -133,7 +133,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1431</div>
+  <div class="credit">Версия 1224-1436</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -1481,6 +1481,32 @@ function cleanWheel(car, steer){
     o.geometry = o.geometry.clone(); o.geometry.setIndex(keep);
   }
 }
+// щиток с четырьмя болтами перед рулём Ferrari: убран по просьбе игрока
+function dropDeflector(car, steer){
+  car.updateMatrixWorld(true);
+  const inv = car.matrixWorld.clone().invert(), at0 = steer.position, P = new THREE.Vector3(), meshes = [];
+  car.traverse(o => { if (o.isMesh && /^(glass|sf25_(carbon3|paints|details|generics))/.test(o.material.name || '')) meshes.push(o); });
+  for (const o of meshes){
+    let inWheel = false; for (let q = o; q; q = q.parent) if (q === steer) inWheel = true;
+    const idx = o.geometry.index?.array; if (inWheel || !idx) continue;
+    const pos = o.geometry.attributes.position, m = inv.clone().multiply(o.matrixWorld), at = new Map(), root = [], id = [], pts = [];
+    const find = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+    for (let v = 0; v < pos.count; v++){
+      P.fromBufferAttribute(pos, v).applyMatrix4(m);
+      const key = `${Math.round(P.x*2000)},${Math.round(P.y*2000)},${Math.round(P.z*2000)}`;
+      if (!at.has(key)){ at.set(key, root.length); root.push(root.length); pts.push(P.clone()); }
+      id[v] = at.get(key);
+    }
+    for (let t = 0; t < idx.length; t += 3) for (const k of [1, 2]) root[find(id[idx[t+k]])] = find(id[idx[t]]);
+    const boxes = new Map();
+    for (let t = 0; t < idx.length; t++){ const g = find(id[idx[t]]); (boxes.get(g) || boxes.set(g, new THREE.Box3()).get(g)).expandByPoint(pts[id[idx[t]]]); }
+    const gone = b => Math.max(-b.min.x, b.max.x) < .24 && b.min.y > at0.y && b.max.y < at0.y + .15 && b.min.z > at0.z - .18 && b.max.z < at0.z + .05;
+    const keep = [];
+    for (let t = 0; t < idx.length; t += 3) if (!gone(boxes.get(find(id[idx[t]])))) keep.push(idx[t], idx[t+1], idx[t+2]);
+    if (keep.length === idx.length) continue;
+    o.geometry = o.geometry.clone(); o.geometry.setIndex(keep);
+  }
+}
 function teamCar(t, car, wheelScreen = true){
   const root = TEAM_GLB[t.name].clone(true);
   root.traverse(o => {
@@ -1509,6 +1535,7 @@ function teamCar(t, car, wheelScreen = true){
     steer = new THREE.Group(); sw.getWorldPosition(steer.position); car.worldToLocal(steer.position);
     car.add(steer); steer.attach(sw);
     cleanWheel(car, steer);
+    if (t.name === 'Ferrari') dropDeflector(car, steer);
     if (wheelScreen) dressTeamWheel(car, steer);
   }
   return {wheels, steer};
