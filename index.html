@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1233';
+const BUILD = '1224-1301';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1233</div>
+  <div class="credit">Версия 1224-1301</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -214,10 +214,11 @@ function loadLmpPlayer(name){
     e => { modelFailed(e); delete lmpPAsked[name]; done(null); }));
 }
 // глаза пилота и центр руля в координатах модели (нос — в сторону −z)
+// глаза пилота и центр руля; lift и w — на сколько выше центра руля стоит экран модели и его ширина
 const LMP_COCKPIT = Object.fromEntries(Object.entries({
-  'Toyota':[-.165,.645,-.38,-.34], 'Ferrari':[-.135,.575,-.63,-.61], 'Porsche':[-.15,.60,-.715,-.69], 'Audi':[.18,.595,-.59,-.56],
-  'Peugeot':[-.145,.60,-.57,-.53], 'Cadillac':[-.16,.64,-.65,-.64], 'BMW':[-.145,.61,-.60,-.58],
-}).map(([name, [x, y, z, face]]) => [name, {eye: [x, y + .25, z + .46], wheel: [x, y, z], screen: [x, y, face, .09], look: 3, onWheel: true}]));
+  'Toyota':[-.165,.645,-.38,-.34,.059,.08], 'Ferrari':[-.135,.575,-.63,-.61,.044,.09], 'Porsche':[-.15,.60,-.715,-.69,.036,.09], 'Audi':[.18,.595,-.59,-.56,.047,.085],
+  'Peugeot':[-.145,.60,-.57,-.53,.038,.09], 'Cadillac':[-.16,.64,-.65,-.64,.053,.095], 'BMW':[-.145,.61,-.60,-.58,.031,.09],
+}).map(([name, [x, y, z, face, lift, w]]) => [name, {eye: [x, y + .25, z + .46], wheel: [x, y, z], screen: [x, y + lift, face, w], look: 3, onWheel: true}]));
 // скачанная модель для этой машины, если она есть
 const bodyModel = t => classId === 'gt3' ? GT3_GLB[t.name] : classId === 'lmp' ? LMP_CARS[t.name] : null;
 // ставим модель в группу car так, чтобы колёсная база совпала с нашей (midZ)
