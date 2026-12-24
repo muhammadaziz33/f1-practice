@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1752';
+const BUILD = '1224-1825';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,12 +175,13 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1752</div>
+  <div class="credit">Версия 1224-1825</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
   <div class="credit">Пилот и шлем: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и цвета изменены)</div>
   <div class="credit">Шлем Ферстаппена: «Helmet Redbull - Max Verstappen», Maubian, Sketchfab, CC BY 4.0 (упрощён)</div>
+  <div class="credit">Audi R26, Cadillac MAC-26, Williams FW48, Haas VF-26: Tyler_Dave; Alpine A525: abuhossain844 — Sketchfab, CC BY 4.0</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
   <div class="credit">Спа: «Circuit de Spa-Francorchamps 2022 layout», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
@@ -242,11 +243,12 @@ function loadFullCar(){                       // на низкой график�
 }
 loadFullCar();
 // болиды 2026 с ливреями: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены для телефона)
-const TEAM_FILES = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclaren', 'Mercedes':'mercedes', 'Aston Martin':'aston', 'Racing Bulls':'rbulls'};
+const TEAM_FILES = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclaren', 'Mercedes':'mercedes', 'Aston Martin':'aston', 'Racing Bulls':'rbulls',
+  'Audi':'audi', 'Cadillac':'cadillac', 'Williams':'williams', 'Haas':'haas', 'Alpine':'alpine'};
 const TEAM_GLB = {}, teamAsked = {};
 function loadTeamCar(name){
   const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
-  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=7`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
+  return teamAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}.glb?v=8`, g => { TEAM_GLB[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); teamAsked[name] = null; done(null); }));
 }
 // модели GT3 (скачаны пользователем): показываются снаружи, из кокпита остаётся свой салон
@@ -888,6 +890,11 @@ const F1_TEAMS = [
   {name:'Mercedes',       num:63, p:0xc9ced3, s:0x121212, a:0x00d2be, pat:'fade'},
   {name:'Aston Martin',   num:14, p:0x00594a, s:0xcdff00, a:0xffffff, pat:'stripe'},
   {name:'Racing Bulls',   num:30, p:0xf3f3f6, s:0x1c3fd0, a:0xe0102e, pat:'split'},
+  {name:'Audi',           num:27, num2:5,  p:0xb9bec4, s:0x141414, a:0xe0102e, pat:'split'},
+  {name:'Cadillac',       num:11, num2:77, p:0x16171a, s:0xf2f2f4, a:0xc8a24a, pat:'split'},
+  {name:'Williams',       num:23, num2:55, p:0x0a2a8c, s:0x00a3e0, a:0xffffff, pat:'band'},
+  {name:'Haas',           num:31, num2:87, p:0xf2f2f4, s:0x151515, a:0xe0102e, pat:'split'},
+  {name:'Alpine',         num:10, num2:43, p:0x0a5bd6, s:0x101018, a:0xff5fa8, pat:'split'},
 ];
 
 // Прототипы LMP1: свои расцветки, без эмблем и логотипов
@@ -3169,7 +3176,7 @@ function rivalMesh(t){
 }
 function raceEntries(){
   const list = [];
-  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team, skill: .76 + Math.random() * .07}); });
+  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : t.num2 || SECOND_NUM[t.name]) : t.num}, k, mate: t === team, skill: .76 + Math.random() * .07}); });
   return list.sort(() => Math.random() - .5);
 }
 function setupRace(){
@@ -4038,7 +4045,7 @@ function frame(now){
     }
     else if (st.cam === 1){                                       // из кокпита
       car.updateMatrixWorld(true);                                // взгляд наклоняется вместе с машиной: на подъёмах видно дорогу
-      camera.position.copy(car.localToWorld(new THREE.Vector3(0, isLmp ? 1.02 : 1.07, .05)));
+      camera.position.copy(car.localToWorld(new THREE.Vector3(0, isLmp ? 1.02 : team.name === 'Alpine' ? 1.19 : 1.07, .05)));   // у Alpine высокий ободок кокпита
       camera.lookAt(car.localToWorld(new THREE.Vector3(0, isLmp ? -1.6 : -2.3, -19.95)));
       camPos.copy(camera.position);
     } else {
