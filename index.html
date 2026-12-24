@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1331';
+const BUILD = '1224-1356';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -111,7 +111,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
 </script>
 <div id="menu">
   <h1>F1 Practice</h1>
-  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
+  <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа; в кокпите так можно осмотреться, двойной тап — смотреть прямо. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
   <h2>Класс</h2>
   <div class="grid" id="classes"></div>
   <h2>Режим</h2>
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1331</div>
+  <div class="credit">Версия 1224-1356</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -2052,9 +2052,12 @@ document.querySelectorAll('.touch button').forEach(b => {
 });
 // свободная камера: тянуть мышью или пальцем по экрану, колесо или щипок — приближение
 const orbit = {az: 0.8, el: 0.3, dist: 7};
+const head = {yaw: 0, pitch: 0, zoom: 1, tap: 0};                  // осмотр из кокпита
+const centreHead = () => Object.assign(head, {yaw: 0, pitch: 0, zoom: 1});
 {
   const cv = renderer.domElement, pts = new Map(); let moved = 0;
-  const zoom = k => orbit.dist = THREE.MathUtils.clamp(orbit.dist * k, 2.5, 40);
+  const zoom = k => { if (st.cam === 1) head.zoom = THREE.MathUtils.clamp(head.zoom * k, .5, 1.25);
+    else orbit.dist = THREE.MathUtils.clamp(orbit.dist * k, 2.5, 40); };
   const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); moved = 0; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
@@ -2063,12 +2066,17 @@ const orbit = {az: 0.8, el: 0.3, dist: 7};
     if (rotated === 90) [dx, dy] = [dy, -dx]; else if (rotated === -90) [dx, dy] = [-dy, dx];
     p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (moved < 8) return;                                   // случайное касание не переключает камеру
-    st.cam = 4;
+    if (st.cam !== 1) st.cam = 4;
     if (pts.size === 2){ const after = spread(); if (before && after) zoom(before / after); }
+    else if (st.cam === 1){ head.yaw = THREE.MathUtils.clamp(head.yaw - dx * 0.006, -2.6, 2.6); head.pitch = THREE.MathUtils.clamp(head.pitch - dy * 0.005, -1, 1); }
     else { orbit.az -= dx * 0.008; orbit.el = THREE.MathUtils.clamp(orbit.el + dy * 0.006, 0.02, 1.45); }
   });
   for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => pts.delete(e.pointerId));
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (st.running){ st.cam = 4; zoom(Math.exp(e.deltaY * 0.001)); } }, {passive: false});
+  cv.addEventListener('pointerup', () => {                    // двойной тап или клик — смотреть прямо
+    if (moved >= 8) return;
+    const t = performance.now(); if (t - head.tap < 350) centreHead(); head.tap = t;
+  });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (st.running){ if (st.cam !== 1) st.cam = 4; zoom(Math.exp(e.deltaY * 0.001)); } }, {passive: false});
 }
 const input = () => st.frozen || st.pit ? {gas: 0, brk: 0, steer: 0} : ({
   gas: keys.KeyW || keys.ArrowUp || touch.gas ? 1 : 0,
@@ -3487,6 +3495,10 @@ function frame(now){
       camera.lookAt(st.pos.clone().addScaledVector(fwd, 5).add(new THREE.Vector3(0, 0.9, 0)));
     }
     camera.fov = 66 + Math.min(av / 90, 1) * 10 + (isLmp && st.cam === 1 && camera.aspect < .8 ? 14 : 0);
+    if (st.cam === 1){                                            // поворот головы поверх взгляда вперёд
+      camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), head.yaw); camera.rotateX(head.pitch);
+      camera.fov *= head.zoom;
+    } else centreHead();
     camera.near = st.cam === 1 && car.userData.native ? .03 : .1; camera.updateProjectionMatrix();
     sun.position.copy(st.pos).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(st.pos);
     hud(); updateLine(now);
