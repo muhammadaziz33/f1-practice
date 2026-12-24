@@ -105,6 +105,12 @@
   #editBar button{font-size:16px;font-weight:800;padding:10px 24px;margin:0 5px;border:0;border-radius:10px;background:#fff;color:#000}
   body.editbtn #editBar{display:flex}
   .touch{pointer-events:none}
+  .touch button[data-k=wheel]{display:none;width:188px;height:188px;padding:0;background:none;touch-action:none}
+  .touch button[data-k=wheel] canvas{width:100%;height:100%;opacity:.7;pointer-events:none;filter:brightness(1.5) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);transform:rotate(var(--turn,0deg))}
+  body.wheelsteer .touch button[data-k=wheel]{display:block}
+  body.wheelsteer #tl button[data-k=left], body.wheelsteer #tl button[data-k=right]{display:none}
+  body.wheelsteer.tilting #tl{display:none}
+  @media (pointer:coarse){body.wheelsteer #tr{display:grid;grid-template-columns:repeat(2,auto);gap:10px;bottom:16px}}
   .touch button{pointer-events:auto;flex:none;touch-action:none}
   body.editbtn .touch{display:flex !important;z-index:41}
   body.editbtn .touch button{outline:2px dashed #ffd400;outline-offset:2px;cursor:move}
@@ -124,13 +130,13 @@
 <div id="drs" class="panel">DRS</div>
 <div id="speed" class="panel"><b id="kmh">0</b>км/ч · <span id="gear">N</span><div id="rpm"></div></div>
 <canvas id="map" width="300" height="300"></canvas>
-<div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+<div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="wheel" aria-label="Руль"><canvas width="384" height="384"></canvas></button></div>
 <div class="touch" id="tc"><button data-k="cam">🎥</button><button data-k="snd">🔊</button><button data-k="tyre">PIT</button><button data-k="menu">☰</button><button data-k="zero" class="zero">⊙</button></div>
 <div class="touch" id="tr"><button data-k="ers">ERS</button><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1538';
+const BUILD = '1224-1635';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -167,7 +173,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1538</div>
+  <div class="credit">Версия 1224-1635</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -2133,6 +2139,7 @@ addEventListener('keyup', e => keys[e.code] = false);
 function releaseAll(){
   for (const k in keys) keys[k] = false;
   for (const k in touch) touch[k] = false;
+  letGoWheel();
   document.querySelectorAll('.touch button.on').forEach(b => b.classList.remove('on'));
 }
 addEventListener('blur', releaseAll);
@@ -2196,7 +2203,7 @@ const centreHead = () => Object.assign(head, {yaw: 0, pitch: 0, zoom: 1});
 const input = () => st.frozen || st.pit ? {gas: 0, brk: 0, steer: 0} : ({
   gas: keys.KeyW || keys.ArrowUp || touch.gas ? 1 : 0,
   brk: keys.KeyS || keys.ArrowDown || touch.brake ? 1 : 0,
-  steer: (((keys.KeyD || keys.ArrowRight || touch.right) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft || touch.left) ? 1 : 0)) || tiltSteer(),
+  steer: (((keys.KeyD || keys.ArrowRight || touch.right) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft || touch.left) ? 1 : 0)) || wheelSteer() || tiltSteer(),
 });
 
 // ======================= ЗВУК =======================
@@ -2429,7 +2436,7 @@ function slide(dt, gas, brk, turn, surf){
 function step(dt){
   const {gas, brk, steer} = input();
   const v = st.speed, av = Math.abs(v);
-  st.steer += (steer - st.steer) * Math.min(1, dt * (steer ? 5 : 8));
+  st.steer += (steer - st.steer) * Math.min(1, dt * (wheel.from ? 14 : steer ? 5 : 8));
 
   const drsZone = inDRS(T, st.idx);
   if (!drsZone || brk) st.drs = false;
@@ -3377,7 +3384,7 @@ function applyQuality(){
   if (quality.bloom) setupBloom();
   layout();
 }
-const prefs = {cam: 0, sens: 26, fps: false, line: true};
+const prefs = {cam: 0, sens: 26, fps: false, line: true, wheel: false};
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('f1p_prefs'))); muted = localStorage.getItem('f1p_muted') === '1'; } catch(e){}
 soundIcon();
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
@@ -3421,6 +3428,7 @@ function renderSettings(){
     row(label, get(), options, v => { set(v); store('f1p_prefs', JSON.stringify(prefs)); renderSettings(); })));
   renderButtons();
 }
+GAME_ROWS.unshift(['Руление', () => prefs.wheel, v => { prefs.wheel = v; applyWheel(); }, [['Кнопки', false], ['Руль', true]]]);
 $('openSet').onclick = () => { renderSettings(); $('settings').style.display = 'flex'; };
 $('closeSet').onclick = () => {
   $('settings').style.display = 'none';
@@ -3539,6 +3547,7 @@ async function startSession(){
   if (mode.laps) setupRace();
   else if (net.live) addFriend({t: friendTeam(), k: 0, mate: false}, (T.N - 12) % T.N, -side);
   setupGhost();
+  applyWheel();
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
   $('menu').style.display = 'none';
@@ -3562,13 +3571,14 @@ function applyButtons(){
     g.style.translate = '';
     const base = list.map(b => [b.offsetWidth, parseFloat(getComputedStyle(b).fontSize)]);
     const shown = base.filter(([w]) => w), wide = shown.reduce((n, [w]) => n + w, 0);
-    const row = g.id !== 'tr' || tall;                          // ряд кнопок не должен вылезать за ширину экрана
+    const wheel = document.body.classList.contains('wheelsteer');
+    const row = g.id !== 'tr' || (tall && !wheel);                          // ряд кнопок не должен вылезать за ширину экрана
     const k = row && wide ? Math.min(btnCfg.size, (W - 24 - 12 * (shown.length - 1)) / wide) : btnCfg.size;
     list.forEach((b, i) => { const [w, font] = base[i]; if (w){ b.style.width = b.style.height = w*k + 'px'; b.style.fontSize = font*k + 'px'; } });
     let lift = 0;
     if (g.offsetWidth){                                          // крупные группы встают этажами и не налезают друг на друга
       const bottom = H - g.offsetTop - g.offsetHeight;
-      if (g.id === 'tc' || (g.id === 'tr' && tall)) lift = -Math.max(0, below + 2 - bottom);
+      if (g.id === 'tc' || (g.id === 'tr' && tall && !wheel)) lift = -Math.max(0, below + 2 - bottom);
       if (g.id !== 'tr') below = bottom - lift + g.offsetHeight;
       g.style.translate = `0 ${lift}px`;
     }
@@ -3595,7 +3605,7 @@ let picked = null;                                            // кнопка, �
 function pickButton(el){
   picked?.classList.remove('picked'); picked = el; el?.classList.add('picked');
   const s = el ? btnCfg.scale[orient()]?.[el.dataset.k] || 1 : 1;
-  const names = {gas: 'Газ', brake: 'Тормоз', left: 'Влево', right: 'Вправо', cam: 'Камера', snd: 'Звук', pit: 'Боксы', menu: 'Меню'};
+  const names = {wheel: 'Руль', gas: 'Газ', brake: 'Тормоз', left: 'Влево', right: 'Вправо', cam: 'Камера', snd: 'Звук', pit: 'Боксы', menu: 'Меню'};
   $('btnName').textContent = el ? `${names[el.dataset.k] || el.textContent.trim()}: ${Math.round(s * 100)}%` : 'Нажми кнопку, чтобы изменить размер';
   $('btnMinus').disabled = !el || s <= .6; $('btnPlus').disabled = !el || s >= 2;
 }
@@ -3626,6 +3636,71 @@ for (const el of document.querySelectorAll('.touch button')){
   });
   const drop = () => { if (from){ from = null; saveButtons(); } };
   el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+}
+
+// ======================= РУЛЬ НА ЭКРАНЕ =======================
+// полупрозрачный руль: крутишь пальцем по кругу, отпускаешь — сам встаёт прямо
+const WHEEL_LOCK = 100;                                        // градусы до полного поворота
+const wheel = {deg: 0, from: null, drawn: undefined};
+const wheelEl = document.querySelector('.touch button[data-k=wheel]');
+const showTurn = () => wheelEl.style.setProperty('--turn', wheel.deg + 'deg');
+function letGoWheel(){ wheel.from = null; wheel.deg = 0; showTurn(); }
+const wheelSteer = () => prefs.wheel ? wheel.deg / WHEEL_LOCK : 0;
+function fingerAngle(e){
+  const r = wheelEl.getBoundingClientRect();
+  return Math.atan2(e.clientY - r.y - r.height/2, e.clientX - r.x - r.width/2) * 180 / Math.PI;
+}
+wheelEl.addEventListener('pointerdown', e => {
+  if (document.body.classList.contains('editbtn')) return;
+  e.preventDefault(); wheelEl.setPointerCapture(e.pointerId); wheel.from = {id: e.pointerId, a: fingerAngle(e)};
+});
+wheelEl.addEventListener('pointermove', e => {
+  if (wheel.from?.id !== e.pointerId) return;
+  const a = fingerAngle(e), d = ((a - wheel.from.a + 540) % 360) - 180;
+  wheel.from.a = a; wheel.deg = THREE.MathUtils.clamp(wheel.deg + d, -WHEEL_LOCK, WHEEL_LOCK); showTurn();
+});
+for (const type of ['pointerup', 'pointercancel']) wheelEl.addEventListener(type, e => { if (wheel.from?.id === e.pointerId) letGoWheel(); });
+// картинка руля снимается с того болида, на котором едешь
+function drawWheel(){
+  const out = wheelEl.firstElementChild, g = out.getContext('2d'), steer = car?.userData.steer;
+  g.clearRect(0, 0, 384, 384);
+  if (steer){
+    let r;
+    try {
+      const copy = steer.clone(true); copy.position.set(0, 0, 0); copy.rotation.z = 0; copy.visible = true;
+      const box = new THREE.Box3().setFromObject(copy), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      if (size.x > .05 && size.x < 1){
+        const sc = new THREE.Scene(), half = Math.max(size.x, size.y) * .52;
+        sc.add(copy, new THREE.HemisphereLight(0xffffff, 0x667080, 3.2));
+        const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(.4, 1, 1); sc.add(sun);
+        const cam = new THREE.OrthographicCamera(-half, half, half, -half, .01, 10);
+        cam.position.set(mid.x, mid.y, box.max.z + 1); cam.lookAt(mid.x, mid.y, mid.z);
+        r = new THREE.WebGLRenderer({alpha: true, antialias: true}); r.setSize(384, 384, false); r.render(sc, cam);
+        // обрезаем пустые поля, чтобы руль занимал всю кнопку
+        const tmp = document.createElement('canvas'); tmp.width = tmp.height = 384;
+        const tg2 = tmp.getContext('2d', {willReadFrequently: true}); tg2.drawImage(r.domElement, 0, 0);
+        const px = tg2.getImageData(0, 0, 384, 384).data;
+        let x0 = 384, x1 = 0, y0 = 384, y1 = 0;
+        for (let y = 0; y < 384; y++) for (let x = 0; x < 384; x++) if (px[(y*384 + x)*4 + 3] > 40){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        if (x1 - x0 > 40){
+          const side = Math.max(x1 - x0, y1 - y0) + 8;
+          g.drawImage(tmp, (x0 + x1 - side)/2, (y0 + y1 - side)/2, side, side, 0, 0, 384, 384);
+          return;
+        }
+      }
+    } catch(e){ console.warn('руль не нарисовался', e); }
+    finally { if (r){ r.dispose(); r.forceContextLoss(); } }
+  }
+  g.strokeStyle = '#e8e8ee'; g.lineWidth = 34; g.lineCap = 'round';         // запасной рисунок
+  g.beginPath(); g.arc(192, 192, 160, 0, 7); g.stroke();
+  g.lineWidth = 22; g.beginPath(); g.moveTo(40, 192); g.lineTo(344, 192); g.moveTo(192, 192); g.lineTo(192, 340); g.stroke();
+  g.fillStyle = '#e10600'; g.fillRect(172, 16, 40, 34);
+}
+function applyWheel(){
+  document.body.classList.toggle('wheelsteer', prefs.wheel);
+  letGoWheel();
+  if (prefs.wheel && wheel.drawn !== car){ drawWheel(); wheel.drawn = car; }
+  applyButtons();
 }
 
 // ======================= ГОРИЗОНТАЛЬНЫЙ ЭКРАН =======================
@@ -4033,7 +4108,8 @@ setInterval(() => {
 }, 50);
 
 menuExtras();
-window.F1 = {get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+applyWheel();
+window.F1 = {wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
