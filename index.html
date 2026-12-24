@@ -78,7 +78,7 @@
   body.wide.touchui #drs{display:none}
   body.wide.touchui #msg{top:6px;font-size:13px;max-width:36%}
   body.wide.touchui #tl{left:14px;bottom:14px}
-  body.wide.touchui #tr{right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,66px);gap:10px}
+  body.wide.touchui #tr{right:14px;bottom:14px;display:grid;grid-template-columns:repeat(2,auto);gap:10px}
   body.wide.touchui #tr button{width:66px;height:66px}
   body.wide.touchui #tc{left:14px;bottom:100px;gap:8px}
   body.wide.touchui #tc button{width:42px;height:42px;font-size:14px}
@@ -100,7 +100,10 @@
   #editBar{display:none;position:fixed;inset:0;z-index:40;background:rgba(8,9,12,.985);flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px}
   #editBar button{font-size:16px;font-weight:800;padding:10px 24px;margin:0 5px;border:0;border-radius:10px;background:#fff;color:#000}
   body.editbtn #editBar{display:flex}
-  body.editbtn .touch{display:flex !important;z-index:41;outline:2px dashed #ffd400;outline-offset:4px;border-radius:14px;cursor:move}
+  .touch{pointer-events:none}
+  .touch button{pointer-events:auto;flex:none;touch-action:none}
+  body.editbtn .touch{display:flex !important;z-index:41}
+  body.editbtn .touch button{outline:2px dashed #ffd400;outline-offset:2px;cursor:move}
   body.editbtn.wide.touchui #tr{display:grid !important}
   body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
 </style>
@@ -120,7 +123,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1518';
+const BUILD = '1224-1521';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -155,7 +158,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1518</div>
+  <div class="credit">Версия 1224-1521</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -181,7 +184,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="closeSet">Готово</button>
 </div>
-<div id="editBar"><p>Тяни пальцем каждую группу кнопок куда удобно</p><div><button id="btnDone">Готово</button><button id="btnReset">Сбросить</button></div></div>
+<div id="editBar"><p>Тяни пальцем каждую кнопку куда удобно</p><div><button id="btnDone">Готово</button><button id="btnReset">Сбросить</button></div></div>
 <div id="fps" class="panel"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -3527,23 +3530,29 @@ function applyButtons(){
   const W = rotated ? innerHeight : innerWidth, H = rotated ? innerWidth : innerHeight, tall = orient() === 'tall';
   let below = 0;                                               // верх группы, лежащей ниже
   for (const g of document.querySelectorAll('.touch')){
-    const w = g.offsetWidth, h = g.offsetHeight;
-    const k = w ? Math.min(btnCfg.size, (W - 24) / w) : btnCfg.size;
-    g.style.transformOrigin = g.id === 'tr' ? 'right bottom' : 'left bottom';
-    g.style.scale = k; g.style.opacity = btnCfg.alpha;
-    const base = H - g.offsetTop - h;                          // крупные группы встают этажами и не налезают друг на друга
-    const stacked = w && (g.id === 'tc' || (g.id === 'tr' && tall));
-    const lift = stacked ? -Math.max(0, below + 2 - base) : 0;
-    if (w && g.id !== 'tr') below = base - lift + h * k;
-    let [x, y] = btnCfg.pos[orient()]?.[g.id] || [0, 0];
-    y += lift;
-    if (w){                                                   // группа не уезжает за край экрана
-      const left = g.id === 'tr' ? g.offsetLeft + w - w*k : g.offsetLeft, top = g.offsetTop + h - h*k;
-      x = THREE.MathUtils.clamp(x, -left, W - left - w*k);
-      y = THREE.MathUtils.clamp(y, -top, H - top - h*k);
+    const list = [...g.querySelectorAll('button')];
+    for (const b of list){ b.style.width = b.style.height = b.style.fontSize = b.style.translate = ''; b.style.opacity = btnCfg.alpha; }
+    g.style.translate = '';
+    const base = list.map(b => [b.offsetWidth, parseFloat(getComputedStyle(b).fontSize)]);
+    const shown = base.filter(([w]) => w), wide = shown.reduce((n, [w]) => n + w, 0);
+    const row = g.id !== 'tr' || tall;                          // ряд кнопок не должен вылезать за ширину экрана
+    const k = row && wide ? Math.min(btnCfg.size, (W - 24 - 12 * (shown.length - 1)) / wide) : btnCfg.size;
+    list.forEach((b, i) => { const [w, font] = base[i]; if (w){ b.style.width = b.style.height = w*k + 'px'; b.style.fontSize = font*k + 'px'; } });
+    let lift = 0;
+    if (g.offsetWidth){                                          // крупные группы встают этажами и не налезают друг на друга
+      const bottom = H - g.offsetTop - g.offsetHeight;
+      if (g.id === 'tc' || (g.id === 'tr' && tall)) lift = -Math.max(0, below + 2 - bottom);
+      if (g.id !== 'tr') below = bottom - lift + g.offsetHeight;
+      g.style.translate = `0 ${lift}px`;
     }
-    g.style.translate = `${x}px ${y}px`;
-    g.dataset.x = x; g.dataset.y = y - lift;
+    for (const b of list){                                      // своё место каждой кнопки
+      if (!b.offsetWidth) continue;
+      let [x, y] = btnCfg.pos[orient()]?.[b.dataset.k] || [0, 0];
+      const left = g.offsetLeft + b.offsetLeft, top = g.offsetTop + lift + b.offsetTop;
+      x = THREE.MathUtils.clamp(x, -left, W - left - b.offsetWidth);
+      y = THREE.MathUtils.clamp(y, -top, H - top - b.offsetHeight);
+      b.style.translate = `${x}px ${y}px`; b.dataset.x = x; b.dataset.y = y;
+    }
   }
 }
 function renderButtons(){
@@ -3556,21 +3565,21 @@ const editButtons = on => { releaseAll(); document.body.classList.toggle('editbt
 $('btnEdit').onclick = () => editButtons(true);
 $('btnDone').onclick = () => editButtons(false);
 $('btnReset').onclick = () => { btnCfg.pos = {tall: {}, wide: {}}; saveButtons(); applyButtons(); };
-for (const g of document.querySelectorAll('.touch')){
+for (const el of document.querySelectorAll('.touch button')){
   let from = null;
-  g.addEventListener('pointerdown', e => {
+  el.addEventListener('pointerdown', e => {
     if (!document.body.classList.contains('editbtn')) return;
-    e.preventDefault(); g.setPointerCapture(e.pointerId);
-    from = {px: e.clientX, py: e.clientY, x: +g.dataset.x || 0, y: +g.dataset.y || 0};
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    from = {px: e.clientX, py: e.clientY, x: +el.dataset.x || 0, y: +el.dataset.y || 0};
   });
-  g.addEventListener('pointermove', e => {
+  el.addEventListener('pointermove', e => {
     if (!from) return;
     let dx = e.clientX - from.px, dy = e.clientY - from.py;
     if (rotated === 90) [dx, dy] = [dy, -dx]; else if (rotated === -90) [dx, dy] = [-dy, dx];
-    (btnCfg.pos[orient()] ||= {})[g.id] = [from.x + dx, from.y + dy]; applyButtons();
+    (btnCfg.pos[orient()] ||= {})[el.dataset.k] = [from.x + dx, from.y + dy]; applyButtons();
   });
   const drop = () => { if (from){ from = null; saveButtons(); } };
-  g.addEventListener('pointerup', drop); g.addEventListener('pointercancel', drop);
+  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
 }
 
 // ======================= ГОРИЗОНТАЛЬНЫЙ ЭКРАН =======================
