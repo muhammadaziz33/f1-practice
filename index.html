@@ -97,8 +97,8 @@
   .zero{display:none !important}
   body.tilting .zero{display:inline-block !important}
   /* вертикальный телефон: сообщения, кнопка возврата и флаг — под таблицей кругов, а не поверх неё */
-  body:not(.wide) #msg{top:215px;left:12px;transform:none;max-width:196px;font-size:14px}
-  body:not(.wide) #rescue{top:292px;left:12px;transform:none;font-size:14px;padding:10px 12px}
+  body:not(.wide) #msg{top:215px;left:12px;transform:none;max-width:176px;font-size:14px}
+  body:not(.wide) #rescue{top:420px;left:12px;transform:none;font-size:14px;padding:10px 12px}
   body:not(.wide) #flag{top:342px;left:12px;transform:none;font-size:12px;padding:6px 10px}
   #btnEdit{font-size:15px;font-weight:700;padding:9px 18px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;flex:none}
   #editBar{display:none;position:fixed;inset:0;z-index:40;background:rgba(8,9,12,.985);flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px}
@@ -120,6 +120,9 @@
   #editBar button:disabled{opacity:.35}
   body.editbtn.wide.touchui #tr{display:grid !important}
   body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
+  .sw.logo{width:44px;height:36px;background:#2a2c36;border-bottom:3px solid;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .sw.logo img{max-width:40px;max-height:30px}
+  @media (pointer:fine) and (max-height:520px){#map{width:96px;height:96px}#info{bottom:134px;font-size:11px;line-height:1.3}}
 </style>
 </head>
 <body>
@@ -137,7 +140,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1907';
+const BUILD = '1224-2318';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +178,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1907</div>
+  <div class="credit">Версия 1224-2318</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -566,6 +569,36 @@ function addDriver(t, car){
   const view = cockpit => { for (const m of d.children) m.visible = !cockpit || (isLmp ? m !== hm : near.has(m)); };
   d.userData = {pose, view};
   return d;
+}
+// руки пилота в перчатках для родных салонов GT3 и LMP1: берём только руки настоящей модели
+function cockpitArms(t, car, eye, wheel, half){
+  if (!DRIVER_RIG) return null;
+  const d = rigDriver(t, car);
+  for (const c of [...d.children]) if (c !== d.children[0]){ d.remove(c); freeObject(c); }      // шлем не нужен
+  d.children[0].traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = o.skeleton.bones;
+    const arm = Array.from({length: g.attributes.position.count}, (_, n) => {
+      let w = 0; for (let k = 0; k < 4; k++) if (/(Left|Right)(Arm|ForeArm|Hand)/.test(bones[si.getComponent(n, k)]?.name || '')) w += sw.getComponent(n, k);
+      return w > .5;
+    });
+    const index = g.index ? g.index.array : null, total = index ? index.length : g.attributes.position.count;
+    const groups = g.groups.length ? g.groups.map(x => ({...x})) : [{start: 0, count: total, materialIndex: 0}];
+    const out = []; g.clearGroups();
+    for (const x of groups){
+      const from = out.length;
+      for (let i = x.start; i < x.start + x.count; i += 3){
+        const a = index ? index[i] : i, b = index ? index[i+1] : i+1, c = index ? index[i+2] : i+2;
+        if (arm[a] && arm[b] && arm[c]) out.push(a, b, c);
+      }
+      g.addGroup(from, out.length - from, x.materialIndex);
+    }
+    g.setIndex(out); if (!Array.isArray(o.material)) o.material = [o.material];
+    o.castShadow = false;
+  });
+  d.position.set(eye.x, eye.y - .84, eye.z - .02);                  // плечи — чуть ниже и позади глаз
+  const at = wheel.clone().sub(d.position), k = THREE.MathUtils.clamp(half / .135, .9, 1.2);
+  return {group: d, turn: angle => d.userData.pose(angle, at, null, {scale: k})};
 }
 // фигура человека: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и раскраска изменены)
 let MAN_GLB = null;
@@ -1859,9 +1892,15 @@ function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
   for (const b of Object.values(live.userData.buttons)) b.visible = false;
   live.visible = false; car.add(live);
   if (c.onWheel && pivot){ car.updateMatrixWorld(true); pivot.attach(live); }      // дисплей крутится вместе с рулём
+  // руки на руле (у Toyota они уже есть в самой модели)
+  let half = .14, bare = false;
+  ext.traverse(o => { if (o.material?.name === 'steer_glove') bare = true; });
+  if (pivot){ const size = new THREE.Box3().setFromObject(pivot).getSize(new THREE.Vector3()); half = size.x / 2; }
+  const arms = bare ? null : cockpitArms(t, car, V(c.eye), V(c.wheel), half);
+  if (arms){ arms.turn(0); arms.group.visible = false; }
   // стёкла из кокпита мешают смотреть (у части моделей они непрозрачные)
   const glass = []; ext.traverse(o => { if (o.isMesh && /window|glass|windshield|windscreen|vidro/i.test((o.material.name || '') + ' ' + o.name) && !/emissive|light/i.test(o.material.name || '')) glass.push(o); });
-  return {eye: V(c.eye), look: c.look || 1.7, pivot, live, glass};
+  return {eye: V(c.eye), look: c.look || 1.7, pivot, live, glass, arms};
 }
 function dressTeamWheel(car, steer){
   car.updateMatrixWorld(true);
@@ -2407,7 +2446,7 @@ document.addEventListener('visibilitychange', () => {
 function shiftClocks(away){
   if (net.live) return;                                   // вдвоём часы общие и не останавливаются
   if (st.lapStart != null){ st.lapStart += away/1000; st.sectorStart += away/1000; }
-  race.lightsAt += away; race.goAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away;
+  race.lightsAt += away; race.goAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away; st.outAt += away;
   for (const c of crews) c.busy += away;
 }
 addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
@@ -2853,7 +2892,7 @@ function step(dt){
     for (const o of car.userData.inner) o.visible = inside;
     if (car.userData.driver) car.userData.driver.visible = inside;
     if (inside && car.userData.canopy) car.userData.canopy.visible = false;
-    if (n){ n.live.visible = st.cam === 1; for (const o of n.glass) o.visible = st.cam !== 1; if (n.pivot) n.pivot.rotation.z = -st.steer * 1.4; }
+    if (n){ n.live.visible = st.cam === 1; if (n.arms){ n.arms.group.visible = st.cam === 1; if (st.cam === 1) n.arms.turn(-st.steer * 1.4); } for (const o of n.glass) o.visible = st.cam !== 1; if (n.pivot) n.pivot.rotation.z = -st.steer * 1.4; }
   }
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
@@ -3333,12 +3372,15 @@ function updateBot(b, dt, now){
     const others = race.bots.filter(o => o !== b && !o.pit).concat(st.finish == null && !st.pit ? {d: playerProgress(), lat: st.lat || 0, v: Math.abs(st.speed)} : []);
     for (const o of others){
       let gap = ((o.d - b.d) % T.total + T.total) % T.total;
-      if (gap > 0 && gap < 6 + b.v * .25 && Math.abs(o.lat - b.lat) < 2.4){
+      // стоящего или медленного игрока замечаем заранее — с запасом на торможение
+      const see = o.group ? 6 + b.v * .25 : Math.max(6 + b.v * .25, 9 + Math.max(0, b.v*b.v - o.v*o.v) / 40);
+      if (gap > 0 && gap < see && Math.abs(o.lat - b.lat) < 2.4){
         // сторону обгона выбираем один раз и держим, иначе машина мечется туда-сюда
-        if (!(now < b.passUntil)) b.passSide = o.lat > 0 ? -1 : 1;
+        // мимо игрока всегда объезжаем с его свободной стороны, даже если уже выбрали другую: иначе машины встают за ним навсегда
+        if (!(now < b.passUntil) || !o.group) b.passSide = o.lat > 0 ? -1 : 1;
         b.passLat = THREE.MathUtils.clamp(o.lat + b.passSide * 3.2, -W/2 + 1.2, W/2 - 1.2); b.passUntil = now + 1400;
         if (o.group && gap < 5 && Math.abs(o.lat - b.lat) < 1.6 && b.v - o.v > 7){ hurtBot(b, b.v - o.v); hurtBot(o, (b.v - o.v) * .5); }
-        if (!o.group){ if (Math.abs(o.lat - b.lat) < 2.2) target = Math.min(target, o.v + Math.max(0, gap - 6) * 1.6 + 2); }
+        if (!o.group){ if (Math.abs(o.lat - b.lat) < 2.2) target = Math.min(target, Math.sqrt(o.v*o.v + 40 * Math.max(0, gap - 6.5)) + (gap > 6.5 ? 2 : 0)); }
         else if (gap < 5.8 && Math.abs(o.lat - b.lat) < 1.7) target = Math.min(target, Math.max(o.v, 10));
       }
     }
@@ -3414,6 +3456,7 @@ function updateRace(dt){
 }
 let podium = null;
 function clearPodium(){
+  camera.clearViewOffset(); camera.updateProjectionMatrix();
   if (!podium) return;
   scene.remove(podium.group); freeObject(podium.group); podium = null;
   if (car) car.visible = true;
@@ -3437,9 +3480,9 @@ function buildPodium(top){
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .1, .16, 10), gold); cup.add(stem);
     const name = textPlane(`${who_(who)} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
   });
-  const back = new THREE.Mesh(new THREE.BoxGeometry(9, 4.6, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
-  back.position.set(0, 2.3, -1.3); group.add(back);
-  const title = textPlane('ПОДИУМ', 4, .7, '#ffd400'); title.position.set(0, 4.35, -1.18); group.add(title);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(9, 5.4, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
+  back.position.set(0, 2.7, -1.3); group.add(back);
+  const title = textPlane('ПОДИУМ', 4, .7, '#ffd400'); title.position.set(0, 4.95, -1.18); group.add(title);
   // конфетти
   const N = 500, pos = new Float32Array(N*3), col = new Float32Array(N*3), c = new THREE.Color();
   for (let k = 0; k < N; k++){
@@ -3465,8 +3508,10 @@ function updatePodium(dt){
   // камера смотрит чуть ниже подиума, чтобы под ним поместилась таблица
   const aspect = camera.aspect, dist = Math.max(9, 7.5 / Math.max(aspect, .45));
   camera.position.copy(podium.group.localToWorld(new THREE.Vector3(0, 2.6, dist)));
-  camera.lookAt(podium.group.localToWorld(new THREE.Vector3(0, .4, 0)));
-  camera.fov = 55; camera.updateProjectionMatrix();
+  camera.lookAt(podium.group.localToWorld(new THREE.Vector3(0, aspect > 1.2 ? 1.5 : .4, 0)));
+  camera.fov = 55;
+  if (aspect > 1.2) camera.setViewOffset(1000 * aspect, 1000, 230 * aspect, 0, 1000 * aspect, 1000); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
   const c = podium.group.position;
   sun.position.copy(c).add(new THREE.Vector3(-20, 60, 30)); sun.target.position.copy(c);
 }
@@ -3729,7 +3774,8 @@ cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></
 cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => pickedTrack = d, 0);
 let menuTyre = COMPOUNDS[1];
 cards($('tyres'), COMPOUNDS, c => `<span class="sw" style="border-radius:50%;background:#151515;box-shadow:inset 0 0 0 5px ${hex(c.color)}"></span><span>${c.name}<br><small>${({S:'быстрее, но быстро изнашиваются', M:'баланс', H:'медленнее, но надолго', I:'для лёгкого дождя', W:'для ливня'})[c.id]}</small></span>`, c => menuTyre = compound = c, 1);
-const teamCards = () => cards($('teams'), TEAMS, t => `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span><span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, 0);
+const teamBadge = t => classId === 'f1' && TEAM_FILES[t.name] ? `<span class="sw logo" style="border-bottom-color:${hex(t.p)}"><img src="logo_${TEAM_FILES[t.name]}.png?v=1" alt=""></span>` : `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span>`;
+const teamCards = () => cards($('teams'), TEAMS, t => `${teamBadge(t)}<span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, 0);
 teamCards();
 const CLASSES = [
   {id:'f1',  name:'Формула', sub:'открытые колёса, DRS', teams:F1_TEAMS,  phys:{engine:1500, traction:12, drag:0.00165, gripAero:0.0042}},
@@ -4168,6 +4214,7 @@ function frame(now){
     if (podium) updatePodium(dt);
   } else {
     const t = now / 1000 * 0.04, c = T.S[0];
+    if (camera.view?.enabled){ camera.clearViewOffset(); camera.updateProjectionMatrix(); }
     camera.position.set(c.x + Math.cos(t) * 160, c.y + 60, c.z + Math.sin(t) * 160);
     camera.lookAt(c); sun.position.copy(c).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(c);
     if (audio){ audio.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v8G.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.v12G?.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); audio.brakeG.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.05); }
