@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1729';
+const BUILD = '1224-1736';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +175,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1729</div>
+  <div class="credit">Версия 1224-1736</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -213,6 +213,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 // ======================= КАЧЕСТВО ГРАФИКИ =======================
@@ -392,7 +393,82 @@ function addSponsors(t, put){
   put(new THREE.Vector3(0, .86, 4), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), .8, .14, a);          // заднее крыло
 }
 // пилот: плечи, руки и шлем в цветах команды
+// пилот «Формулы» из модели со скелетом: сидит, а руки и кисти ходят за рулём
+let DRIVER_RIG = null;
+new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'))
+  .load('driver.glb?v=1', g => { DRIVER_RIG = g.scene; window.F1 && (window.F1.rig = true); }, undefined, e => console.warn('driver.glb не загрузилась', e));
+function rigDriver(t, car){
+  const d = new THREE.Group(), body = cloneSkinned(DRIVER_RIG);
+  body.rotation.y = Math.PI; body.scale.setScalar(.95); d.add(body); car.add(d);      // в модели лицо смотрит в +Z
+  body.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false; o.castShadow = true; o.geometry = o.geometry.clone();
+    const name = o.material.name;
+    o.material = name === 'body' ? new THREE.MeshStandardMaterial({color: t.a, roughness: .55, name}) : tinted(o.material, t.p, t.a, false);
+  });
+  const B = n => body.getObjectByName(n);
+  const q = new THREE.Quaternion(), qp = new THREE.Quaternion(), qw = new THREE.Quaternion(), from = new THREE.Vector3(), to = new THREE.Vector3(), here = new THREE.Vector3(), tip = new THREE.Vector3();
+  const world = v => d.localToWorld(v.clone());
+  // поворачивает кость так, чтобы следующий сустав смотрел в точку target (в координатах машины)
+  function aim(bone, child, target){
+    bone.getWorldPosition(here); child.getWorldPosition(tip);
+    from.copy(tip).sub(here).normalize(); to.copy(world(target)).sub(here).normalize();
+    q.setFromUnitVectors(from, to);
+    bone.getWorldQuaternion(qw); bone.parent.getWorldQuaternion(qp);
+    bone.quaternion.copy(qp.invert().multiply(q.multiply(qw)));
+    bone.updateWorldMatrix(false, true);
+  }
+  const local = b => d.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+  // посадка: таз впереди и низко, спина откинута назад, колени вверх, ноги в носу
+  d.updateWorldMatrix(true, true);
+  const hips = B('Hips'), want = new THREE.Vector3(0, .30, -.25);
+  const off = local(hips); body.position.add(want).sub(off); d.updateWorldMatrix(true, true);
+  const back = new THREE.Vector3(0, .74, .67);
+  for (const [a, b] of [['Hips','Spine'], ['Spine','Spine1'], ['Spine1','Spine2'], ['Spine2','Neck']]) aim(B(a), B(b), local(B(a)).add(back));
+  aim(B('Neck'), B('Head'), local(B('Neck')).add(new THREE.Vector3(0, 1, -.1)));
+  for (const [side, x] of [['Left', -1], ['Right', 1]]){
+    aim(B(side+'UpLeg'), B(side+'Leg'), new THREE.Vector3(x*.13, .53, -.6));
+    aim(B(side+'Leg'), B(side+'Foot'), new THREE.Vector3(x*.09, .33, -1.02));
+    aim(B(side+'Foot'), B(side+'ToeBase'), local(B(side+'Foot')).add(new THREE.Vector3(0, .5, -.6)));
+  }
+  const arms = [['Left', -1], ['Right', 1]].map(([side, s]) => {
+    const upper = B(side+'Arm'), fore = B(side+'ForeArm'), hand = B(side+'Hand'), mid = B(side+'HandMiddle1');
+    const thumb = B(side+'HandThumb2'), fingers = [];
+    for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (const n of [1, 2, 3]) fingers.push(B(side+'Hand'+f+n));
+    d.updateWorldMatrix(true, true);
+    const L1 = local(upper).distanceTo(local(fore)), L2 = local(fore).distanceTo(local(hand));
+    return {s, upper, fore, hand, mid, thumb, L1, L2, fingers, rest: fingers.map(f => f.quaternion.clone()), thumbRest: thumb.quaternion.clone()};
+  });
+  const curl = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  for (const a of arms) a.fingers.forEach((f, i) => { a.rest[i].multiply(curl.setFromAxisAngle(X, .75)); f.quaternion.copy(a.rest[i]); });
+  const pose = (angle, wheel, pressed, layout) => {
+    const keys = layout?.buttons || BUTTONS, k = layout?.scale || 1;
+    d.updateWorldMatrix(true, true);
+    for (const a of arms){
+      const grip = new THREE.Vector3(a.s*.122, -.012, .05).multiplyScalar(k).applyAxisAngle(Z, angle).add(wheel);
+      const wrist = grip.clone().add(new THREE.Vector3(a.s*.018, -.025, .062));
+      a.upper.scale.setScalar(1); a.upper.updateWorldMatrix(false, true);
+      const S = local(a.upper), line = wrist.clone().sub(S), dist = line.length(), reach = a.L1 + a.L2;
+      const stretch = Math.max(1, dist / (reach * .97));                  // до дальнего руля чуть удлиняем руку
+      a.upper.scale.setScalar(Math.min(stretch, 1.35)); a.upper.updateWorldMatrix(false, true);
+      const l1 = a.L1*stretch, l2 = a.L2*stretch, D = Math.min(dist, (l1 + l2)*.999);
+      const along = (l1*l1 - l2*l2 + D*D) / (2*D), side = Math.sqrt(Math.max(0, l1*l1 - along*along));
+      line.normalize();
+      const pole = new THREE.Vector3(a.s*.7, -1, .1); pole.addScaledVector(line, -pole.dot(line)).normalize();
+      const elbow = S.clone().addScaledVector(line, along).addScaledVector(pole, side);
+      aim(a.upper, a.fore, elbow); aim(a.fore, a.hand, wrist);
+      aim(a.hand, a.mid, grip.clone().add(new THREE.Vector3(-a.s*.01, .01, -.03)));
+      const btn = pressed && keys[pressed], on = btn && Math.sign(btn[0]) === a.s;   // большой палец жмёт кнопку своей стороны
+      a.thumb.quaternion.copy(a.thumbRest); if (on) a.thumb.quaternion.multiply(curl.setFromAxisAngle(Z, a.s*.6));
+    }
+  };
+  const hm = helmet(t); hm.position.set(0, .82, .03); d.add(hm);
+  const view = cockpit => { hm.visible = !cockpit; };          // из кокпита шлем не должен закрывать обзор
+  d.userData = {pose, view};
+  return d;
+}
 function addDriver(t, car){
+  if (classId === 'f1' && DRIVER_RIG && MAN_GLB) return rigDriver(t, car);
   const d = new THREE.Group();
   const suit = new THREE.MeshStandardMaterial({color: t.p, roughness: .8});
   const gloss = c => new THREE.MeshPhysicalMaterial({color: c, clearcoat: 1, roughness: .2});
