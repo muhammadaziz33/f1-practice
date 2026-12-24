@@ -107,7 +107,7 @@
   .touch{pointer-events:none}
   #tilt{display:none !important}
   .touch button[data-k=wheel]{display:none;width:188px;height:188px;padding:0;background:none;touch-action:none}
-  .touch button[data-k=wheel] canvas{width:100%;height:100%;opacity:.7;pointer-events:none;filter:brightness(1.5) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);transform:rotate(var(--turn,0deg))}
+  .touch button[data-k=wheel] canvas{width:100%;height:100%;opacity:.74;pointer-events:none;filter:brightness(1.12) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);transform:rotate(var(--turn,0deg))}
   body.wheelsteer .touch button[data-k=wheel]{display:block}
   body.wheelsteer #tl button[data-k=left], body.wheelsteer #tl button[data-k=right]{display:none}
   body.wheelsteer.tilting #tl{display:none}
@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1641';
+const BUILD = '1224-1649';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,9 +175,10 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1641</div>
+  <div class="credit">Версия 1224-1649</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
+  <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
   <div class="credit">Спа: «Circuit de Spa-Francorchamps 2022 layout», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
@@ -3665,6 +3666,7 @@ for (const type of ['pointerup', 'pointercancel']) wheelEl.addEventListener(type
 function drawWheel(){
   const out = wheelEl.firstElementChild, g = out.getContext('2d'), steer = car?.userData.steer;
   g.clearRect(0, 0, 384, 384);
+  if (wheelPic.complete && wheelPic.naturalWidth){ g.drawImage(wheelPic, 0, 0, 384, 384); return; }
   if (steer){
     let r;
     try {
@@ -3697,6 +3699,10 @@ function drawWheel(){
   g.lineWidth = 22; g.beginPath(); g.moveTo(40, 192); g.lineTo(344, 192); g.moveTo(192, 192); g.lineTo(192, 340); g.stroke();
   g.fillStyle = '#e10600'; g.fillRect(172, 16, 40, 34);
 }
+// руль на экране — картинка модели McLaren; пока она не загрузилась, рисуем руль своего болида
+const wheelPic = new Image();
+wheelPic.onload = () => { wheel.drawn = undefined; if (prefs.wheel) applyWheel(); };
+wheelPic.src = 'wheel.png?v=1';
 function applyWheel(){
   document.body.classList.toggle('wheelsteer', prefs.wheel);
   letGoWheel();
