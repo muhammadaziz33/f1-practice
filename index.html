@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1212';
+const BUILD = '1224-1233';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1212</div>
+  <div class="credit">Версия 1224-1233</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -206,11 +206,23 @@ function loadLmp(name){
   return lmpAsked[name] ||= new Promise(done => carLoader.load(`lmp_${f}.glb?v=6`, g => { LMP_CARS[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); delete lmpAsked[name]; done(null); }));
 }
+// подробная модель для машины игрока: с родным салоном и рулём
+const LMP_PLAYER = {}, lmpPAsked = {};
+function loadLmpPlayer(name){
+  const f = LMP_FILES[name]; if (!f) return Promise.resolve(null);
+  return lmpPAsked[name] ||= new Promise(done => carLoader.load(`lmp_${f}_p.glb?v=1`, g => { LMP_PLAYER[name] = g.scene; done(g.scene); }, undefined,
+    e => { modelFailed(e); delete lmpPAsked[name]; done(null); }));
+}
+// глаза пилота и центр руля в координатах модели (нос — в сторону −z)
+const LMP_COCKPIT = Object.fromEntries(Object.entries({
+  'Toyota':[-.165,.645,-.38,-.34], 'Ferrari':[-.135,.575,-.63,-.61], 'Porsche':[-.15,.60,-.715,-.69], 'Audi':[.18,.595,-.59,-.56],
+  'Peugeot':[-.145,.60,-.57,-.53], 'Cadillac':[-.16,.64,-.65,-.64], 'BMW':[-.145,.61,-.60,-.58],
+}).map(([name, [x, y, z, face]]) => [name, {eye: [x, y + .25, z + .46], wheel: [x, y, z], screen: [x, y, face, .09], look: 3, onWheel: true}]));
 // скачанная модель для этой машины, если она есть
 const bodyModel = t => classId === 'gt3' ? GT3_GLB[t.name] : classId === 'lmp' ? LMP_CARS[t.name] : null;
 // ставим модель в группу car так, чтобы колёсная база совпала с нашей (midZ)
-function gtExterior(t, car, midZ){
-  const root = bodyModel(t).clone(true);
+function gtExterior(t, car, midZ, source){
+  const root = (source || bodyModel(t)).clone(true);
   root.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true;
@@ -1462,8 +1474,8 @@ const GT3_COCKPIT = {
   'Lamborghini':  {eye: [-.32, .94, .10], wheel: [-.32, .66, -.40], screen: [-.32, .755, -.52, .12]},
   'Audi':         {eye: [-.33, .95, .30], wheel: [-.33, .70, -.22]},
 };
-function nativeCockpit(t, car, ext){
-  const c = GT3_COCKPIT[t.name]; if (!c) return null;
+function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
+  if (!c) return null;
   car.updateMatrixWorld(true);
   const shift = ext.children[0].position.z;                 // на столько модель сдвинута вдоль машины
   const V = a => new THREE.Vector3(a[0], a[1], a[2] + shift);
@@ -1482,6 +1494,7 @@ function nativeCockpit(t, car, ext){
   dressWheel(live, {screen: [sc[3], sc[3]*.5625, 0, .002], r: .004, z: 0, buttons: BUTTONS});
   for (const b of Object.values(live.userData.buttons)) b.visible = false;
   live.visible = false; car.add(live);
+  if (c.onWheel && pivot){ car.updateMatrixWorld(true); pivot.attach(live); }      // дисплей крутится вместе с рулём
   // стёкла из кокпита мешают смотреть (у части моделей они непрозрачные)
   const glass = []; ext.traverse(o => { if (o.isMesh && /window|glass|windshield|windscreen|vidro/i.test((o.material.name || '') + ' ' + o.name) && !/emissive|light/i.test(o.material.name || '')) glass.push(o); });
   return {eye: V(c.eye), look: c.look || 1.7, pivot, live, glass};
@@ -1929,8 +1942,8 @@ function buildCar(t, compound = COMPOUNDS[1]){
     if (bodyModel(t)){
       const inner = car.children.filter(o => o !== flame && o !== rain && o !== driver);
       const midZ = lmp.wheels.reduce((a, w) => a + w.g.position.z, 0) / lmp.wheels.length;
-      const made = gtExterior(t, car, midZ);
-      model = {ext: made.ext, inner, native: classId === 'gt3' ? nativeCockpit(t, car, made.ext) : null}; lmp.wheels = [...lmp.wheels, ...made.wheels];
+      const own = classId === 'lmp' ? LMP_PLAYER[t.name] : null, made = gtExterior(t, car, midZ, own);
+      model = {ext: made.ext, inner, native: classId === 'gt3' ? nativeCockpit(t, car, made.ext) : own ? nativeCockpit(t, car, made.ext, LMP_COCKPIT[t.name]) : null}; lmp.wheels = [...lmp.wheels, ...made.wheels];
     }
     car.userData = {native: model?.native, ext: model?.ext, inner: model?.inner, broken: car.userData.broken, rearOff: car.userData.rearOff, driver, wheels: lmp.wheels, steer: lmp.steer, canopy: lmp.canopy, cabin: lmp.cabin, splitter: lmp.splitter, rearWing: lmp.rearWing, flap: new THREE.Object3D(), rain, flame, discMat};
     return car;
@@ -3284,7 +3297,7 @@ $('go').onclick = async () => {
     startSound();
     const names = mode.laps ? Object.keys(LMP_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
-    await Promise.all(names.map(loadLmp));
+    await Promise.all([...names.map(loadLmp), loadLmpPlayer(team.name)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'f1'){                        // модели команд качаются перед заездом
