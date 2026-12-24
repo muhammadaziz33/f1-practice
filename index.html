@@ -60,6 +60,9 @@
   #netCode{width:110px;font-size:20px;font-weight:800;letter-spacing:4px;text-align:center;text-transform:uppercase;border:2px solid #555;border-radius:10px;background:#0d0e13;color:#fff;user-select:text;-webkit-user-select:text;touch-action:auto}
   #netLeave{display:none}
   #netStatus{font-weight:700}
+  .authors{flex:none;max-width:640px;text-align:center}
+  .authors summary{cursor:pointer;font-size:11px;opacity:.45;padding:6px}
+  .authors .credit{margin-top:8px}
   #openSet,#closeSet{font-size:15px;font-weight:700;padding:10px 26px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;cursor:pointer;flex:none}
   #fps{display:none;left:50%;transform:translateX(-50%);bottom:8px;font-size:12px;padding:3px 8px}
   body.lmp #drs,body.lmp .touch button[data-k=drs],body.gt .touch button[data-k=ers]{display:none}
@@ -111,7 +114,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1507';
+const BUILD = '1224-1513';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -146,7 +149,8 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1507</div>
+  <div class="credit">Версия 1224-1513</div>
+  <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -154,6 +158,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="credit">Монца: «Autodromo Nazionale Monza Circuit 2020», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
   <div class="credit">Яс Марина: «Yas Marina Circuit Abu Dhabi 2021», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
   <div class="credit">Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
+  </details>
 </div>
 
 <div id="settings">
