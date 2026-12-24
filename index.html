@@ -96,6 +96,12 @@
   body:not(.wide) #msg{top:215px;left:12px;transform:none;max-width:196px;font-size:14px}
   body:not(.wide) #rescue{top:292px;left:12px;transform:none;font-size:14px;padding:10px 12px}
   body:not(.wide) #flag{top:342px;left:12px;transform:none;font-size:12px;padding:6px 10px}
+  #btnEdit{font-size:15px;font-weight:700;padding:9px 18px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;flex:none}
+  #editBar{display:none;position:fixed;inset:0;z-index:40;background:rgba(8,9,12,.985);flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px}
+  #editBar button{font-size:16px;font-weight:800;padding:10px 24px;margin:0 5px;border:0;border-radius:10px;background:#fff;color:#000}
+  body.editbtn #editBar{display:flex}
+  body.editbtn .touch{display:flex !important;z-index:41;outline:2px dashed #ffd400;outline-offset:4px;border-radius:14px;cursor:move}
+  body.editbtn.wide.touchui #tr{display:grid !important}
   body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
 </style>
 </head>
@@ -114,7 +120,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1513';
+const BUILD = '1224-1518';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -149,7 +155,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1513</div>
+  <div class="credit">Версия 1224-1518</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -168,10 +174,14 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div id="gfxRows" class="rows"></div>
   <h2>Управление, звук и камера</h2>
   <div id="gameRows" class="rows"></div>
+  <h2>Кнопки на экране</h2>
+  <div id="btnRows" class="rows"></div>
+  <button id="btnEdit">✥ Переставить кнопки</button>
   <button id="tilt">Руль: кнопки</button>
   <button id="rot">⤾ Горизонтальный экран</button>
   <button id="closeSet">Готово</button>
 </div>
+<div id="editBar"><p>Тяни пальцем каждую группу кнопок куда удобно</p><div><button id="btnDone">Готово</button><button id="btnReset">Сбросить</button></div></div>
 <div id="fps" class="panel"></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -2132,7 +2142,7 @@ function shiftClocks(away){
 addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
 document.querySelectorAll('.touch button').forEach(b => {
   const k = b.dataset.k;
-  const on = e => { e.preventDefault(); touch[k] = true; b.classList.add('on');
+  const on = e => { e.preventDefault(); if (document.body.classList.contains('editbtn')) return; touch[k] = true; b.classList.add('on');
     if (k === 'drs'){ press('drs'); if (inDRS(T, st.idx)) st.drs = !st.drs; }
     if (k === 'cam') st.cam = (st.cam+1) % 5;
     if (k === 'snd') toggleSound();
@@ -3387,6 +3397,7 @@ function renderSettings(){
     row(label, quality[key], options, v => setQuality({id: 'custom', [key]: v}))));
   $('gameRows').replaceChildren(...GAME_ROWS.map(([label, get, set, options]) =>
     row(label, get(), options, v => { set(v); store('f1p_prefs', JSON.stringify(prefs)); renderSettings(); })));
+  renderButtons();
 }
 $('openSet').onclick = () => { renderSettings(); $('settings').style.display = 'flex'; };
 $('closeSet').onclick = () => {
@@ -3506,6 +3517,62 @@ async function startSession(){
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg){ tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
 
+// ======================= СВОИ КНОПКИ =======================
+// размер, яркость и место каждой группы; место запоминается отдельно для книжного и горизонтального экрана
+const btnCfg = {size: 1, alpha: 1, pos: {tall: {}, wide: {}}};
+try { const c = JSON.parse(localStorage.getItem('f1p_buttons')); if (c) Object.assign(btnCfg, c); } catch(e){}
+const saveButtons = () => store('f1p_buttons', JSON.stringify(btnCfg));
+const orient = () => document.body.classList.contains('wide') ? 'wide' : 'tall';
+function applyButtons(){
+  const W = rotated ? innerHeight : innerWidth, H = rotated ? innerWidth : innerHeight, tall = orient() === 'tall';
+  let below = 0;                                               // верх группы, лежащей ниже
+  for (const g of document.querySelectorAll('.touch')){
+    const w = g.offsetWidth, h = g.offsetHeight;
+    const k = w ? Math.min(btnCfg.size, (W - 24) / w) : btnCfg.size;
+    g.style.transformOrigin = g.id === 'tr' ? 'right bottom' : 'left bottom';
+    g.style.scale = k; g.style.opacity = btnCfg.alpha;
+    const base = H - g.offsetTop - h;                          // крупные группы встают этажами и не налезают друг на друга
+    const stacked = w && (g.id === 'tc' || (g.id === 'tr' && tall));
+    const lift = stacked ? -Math.max(0, below + 2 - base) : 0;
+    if (w && g.id !== 'tr') below = base - lift + h * k;
+    let [x, y] = btnCfg.pos[orient()]?.[g.id] || [0, 0];
+    y += lift;
+    if (w){                                                   // группа не уезжает за край экрана
+      const left = g.id === 'tr' ? g.offsetLeft + w - w*k : g.offsetLeft, top = g.offsetTop + h - h*k;
+      x = THREE.MathUtils.clamp(x, -left, W - left - w*k);
+      y = THREE.MathUtils.clamp(y, -top, H - top - h*k);
+    }
+    g.style.translate = `${x}px ${y}px`;
+    g.dataset.x = x; g.dataset.y = y - lift;
+  }
+}
+function renderButtons(){
+  const set = key => v => { btnCfg[key] = v; saveButtons(); applyButtons(); renderButtons(); };
+  $('btnRows').replaceChildren(
+    row('Размер', btnCfg.size, [['Мелкие', .8], ['Обычные', 1], ['Крупные', 1.2], ['Огромные', 1.4]], set('size')),
+    row('Яркость', btnCfg.alpha, [['Бледные', .5], ['Обычные', 1]], set('alpha')));
+}
+const editButtons = on => { releaseAll(); document.body.classList.toggle('editbtn', on); applyButtons(); };
+$('btnEdit').onclick = () => editButtons(true);
+$('btnDone').onclick = () => editButtons(false);
+$('btnReset').onclick = () => { btnCfg.pos = {tall: {}, wide: {}}; saveButtons(); applyButtons(); };
+for (const g of document.querySelectorAll('.touch')){
+  let from = null;
+  g.addEventListener('pointerdown', e => {
+    if (!document.body.classList.contains('editbtn')) return;
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    from = {px: e.clientX, py: e.clientY, x: +g.dataset.x || 0, y: +g.dataset.y || 0};
+  });
+  g.addEventListener('pointermove', e => {
+    if (!from) return;
+    let dx = e.clientX - from.px, dy = e.clientY - from.py;
+    if (rotated === 90) [dx, dy] = [dy, -dx]; else if (rotated === -90) [dx, dy] = [-dy, dx];
+    (btnCfg.pos[orient()] ||= {})[g.id] = [from.x + dx, from.y + dy]; applyButtons();
+  });
+  const drop = () => { if (from){ from = null; saveButtons(); } };
+  g.addEventListener('pointerup', drop); g.addEventListener('pointercancel', drop);
+}
+
 // ======================= ГОРИЗОНТАЛЬНЫЙ ЭКРАН =======================
 // auto — как повернул телефон; tall — всегда книжный (удобно лёжа); wide — всегда горизонтальный
 const SCREENS = {auto: '⤾ Экран: авто', tall: '⤾ Экран: всегда книжный', wide: '⤾ Экран: всегда горизонтальный'};
@@ -3526,6 +3593,7 @@ function layout(){
   camera.aspect = w/h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
   if (composer){ composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   $('rot').textContent = SCREENS[screenMode];
+  applyButtons();
   // свежий Telegram умеет сам запрещать поворот
   try {
     if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')){
