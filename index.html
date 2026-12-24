@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1849';
+const BUILD = '1224-1907';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +175,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1849</div>
+  <div class="credit">Версия 1224-1907</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -399,6 +399,48 @@ function addSponsors(t, put){
 let DRIVER_RIG = null;
 new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'))
   .load('driver.glb?v=1', g => { DRIVER_RIG = g.scene; window.F1 && (window.F1.rig = true); }, undefined, e => console.warn('driver.glb не загрузилась', e));
+// перчатки: ладонь цвета команды, чёрные пальцы и яркая манжета на запястье
+function wearGloves(o, t){
+  const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = o.skeleton.bones;
+  if (!si || !sw) return;
+  const bind = i => new THREE.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert()).applyMatrix4(o.bindMatrixInverse);
+  const wrists = ['Left', 'Right'].map(side => {
+    const h = bones.findIndex(b => b.name === side + 'Hand'), f = bones.findIndex(b => b.name === side + 'ForeArm');
+    return h < 0 || f < 0 ? null : {side, elbow: bind(f), line: bind(h).sub(bind(f))};
+  }).filter(Boolean);
+  const pos = g.attributes.position, v = new THREE.Vector3();
+  const kind = new Uint8Array(pos.count);                       // 0 — не кисть, 1 — ладонь, 2 — пальцы, 3 — манжета
+  for (let n = 0; n < pos.count; n++){
+    let hand = 0, tip = 0, fore = null, best = 0;
+    for (let k = 0; k < 4; k++){
+      const w = sw.getComponent(n, k), name = bones[si.getComponent(n, k)]?.name || '';
+      if (/Hand/.test(name)){ hand += w; if (/(Index|Middle|Ring|Pinky)[234]|Thumb[34]/.test(name)) tip += w; }
+      else if (/ForeArm/.test(name) && w > best){ best = w; fore = wrists.find(a => name.startsWith(a.side)); }
+    }
+    if (hand > .5) kind[n] = tip > .5 ? 2 : 1;
+    else if (fore && v.fromBufferAttribute(pos, n).sub(fore.elbow).dot(fore.line) / fore.line.lengthSq() > .76) kind[n] = 3;
+  }
+  const index = g.index ? g.index.array : Uint32Array.from({length: pos.count}, (_, i) => i), parts = [[], [], [], []];
+  for (let i = 0; i < index.length; i += 3){
+    const [a, b, c] = [kind[index[i]], kind[index[i+1]], kind[index[i+2]]];
+    parts[a === b || a === c ? a : b === c ? b : a].push(index[i], index[i+1], index[i+2]);
+  }
+  if (!parts[1].length) return;
+  // объём перчатки: кисть чуть толще голой руки, манжета с раструбом (толщина считается от длины предплечья)
+  const nor = g.attributes.normal, arm = wrists[0]?.line.length() || 0, sums = new Map();
+  if (nor && arm){
+    const key = n => `${pos.getX(n).toFixed(5)},${pos.getY(n).toFixed(5)},${pos.getZ(n).toFixed(5)}`;
+    const keys = Array.from({length: pos.count}, (_, n) => kind[n] ? key(n) : null);
+    keys.forEach((k, n) => { if (k) (sums.get(k) || sums.set(k, new THREE.Vector3()).get(k)).add(v.fromBufferAttribute(nor, n)); });
+    const thick = [0, .034, .022, .06];          // на швах берём общую нормаль, чтобы перчатка не расползалась
+    keys.forEach((k, n) => { if (!k) return; v.fromBufferAttribute(pos, n).addScaledVector(sums.get(k).clone().normalize(), arm * thick[kind[n]]); pos.setXYZ(n, v.x, v.y, v.z); });
+    pos.needsUpdate = true;
+  }
+  g.setIndex(parts.flat()); g.clearGroups();
+  let at = 0; parts.forEach((p, m) => { g.addGroup(at, p.length, m); at += p.length; });
+  const cloth = color => new THREE.MeshStandardMaterial({color, roughness: .7});
+  o.material = [o.material, cloth(t.p), cloth(0x141417), cloth(t.a)];
+}
 function rigDriver(t, car){
   const d = new THREE.Group(), body = cloneSkinned(DRIVER_RIG);
   body.rotation.y = Math.PI; body.scale.setScalar(.95); d.add(body); car.add(d);      // в модели лицо смотрит в +Z
@@ -407,6 +449,7 @@ function rigDriver(t, car){
     o.frustumCulled = false; o.castShadow = true; o.geometry = o.geometry.clone();
     const name = o.material.name;
     o.material = name === 'body' ? new THREE.MeshStandardMaterial({color: t.a, roughness: .55, name}) : tinted(o.material, t.p, t.a, false);
+    if (o.isSkinnedMesh) wearGloves(o, t);
   });
   const B = n => body.getObjectByName(n);
   const q = new THREE.Quaternion(), qp = new THREE.Quaternion(), qw = new THREE.Quaternion(), from = new THREE.Vector3(), to = new THREE.Vector3(), here = new THREE.Vector3(), tip = new THREE.Vector3();
@@ -477,7 +520,8 @@ function addDriver(t, car){
   const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; d.add(m); return m; };
   part(new THREE.CapsuleGeometry(.11, .2, 6, 12), suit, 0, .60, .06).rotation.z = Math.PI/2;
   // руки: плечо → локоть → кисть, кисти лежат на руле и двигаются вместе с ним
-  const glove = new THREE.MeshStandardMaterial({color: t.a, roughness: .5});
+  const glove = new THREE.MeshStandardMaterial({color: t.p, roughness: .6});
+  const cuffMat = new THREE.MeshStandardMaterial({color: t.a, roughness: .6}), fingerMat = new THREE.MeshStandardMaterial({color: 0x141417, roughness: .8});
   const sleeve = new THREE.MeshStandardMaterial({color: new THREE.Color(t.p).multiplyScalar(isLmp ? .05 : .25), roughness: .95});
   const bone = (r, mat) => { const m = part(new THREE.CylinderGeometry(r*.85, r, 1, 10), mat, 0, 0, 0); return m; };
   const between = (m, a, b) => {
@@ -485,8 +529,8 @@ function addDriver(t, car){
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
   };
   const arms = [-1, 1].map(s => ({s, upper: bone(.05, sleeve), fore: bone(isLmp ? .027 : .034, sleeve),
-    elbow: part(new THREE.SphereGeometry(isLmp ? .029 : .036, 10, 8), sleeve, 0, 0, 0), hand: part(new THREE.CapsuleGeometry(.028, .045, 4, 8), glove, 0, 0, 0),
-    thumb: bone(.014, glove)}));
+    elbow: part(new THREE.SphereGeometry(isLmp ? .029 : .036, 10, 8), sleeve, 0, 0, 0), hand: part(new THREE.CapsuleGeometry(.036, .05, 4, 10), glove, 0, 0, 0),
+    cuff: bone(isLmp ? .037 : .046, cuffMat), thumb: bone(.018, fingerMat)}));
   const Z = new THREE.Vector3(0, 0, 1);
   const pose = (angle, wheel, pressed, layout) => {
     const keys = layout?.buttons || BUTTONS, keyZ = (layout?.z ?? .042) + .006;
@@ -497,6 +541,7 @@ function addDriver(t, car){
       const elbow = shoulder.clone().lerp(hand, .5).add(new THREE.Vector3(a.s*.07, -.06, 0));
       between(a.upper, shoulder, elbow); between(a.fore, elbow, hand); a.elbow.position.copy(elbow);
       a.hand.position.copy(hand); a.hand.rotation.z = angle;
+      between(a.cuff, hand.clone().lerp(elbow, .12), hand.clone().lerp(elbow, .27));
       // большой палец: лежит на руле или жмёт кнопку своей стороны
       const btn = pressed && keys[pressed], on = btn && Math.sign(btn[0]) === a.s;
       const tip = (on ? new THREE.Vector3(btn[0], btn[1], keyZ) : new THREE.Vector3(a.s*.085, .006, .07)).multiplyScalar(k).applyAxisAngle(Z, angle).add(wheel);
@@ -517,7 +562,7 @@ function addDriver(t, car){
   }
   car.add(d);
   // из кокпита видны только предплечья и кисти, чтобы шлем и плечи не закрывали обзор
-  const near = new Set([...arms.flatMap(a => [a.fore, a.hand, a.elbow, a.thumb]), ...legs]);
+  const near = new Set([...arms.flatMap(a => [a.fore, a.hand, a.elbow, a.thumb, a.cuff]), ...legs]);
   const view = cockpit => { for (const m of d.children) m.visible = !cockpit || (isLmp ? m !== hm : near.has(m)); };
   d.userData = {pose, view};
   return d;
@@ -1776,6 +1821,22 @@ const GT3_COCKPIT = {                    // screen — родной экран �
   'Lamborghini':  {eye: [-.32, .94, .10], wheel: [-.32, .66, -.40], screen: [-.316, .72, -.557, .115]},
   'Audi':         {eye: [-.335, .96, .10], wheel: [-.335, .70, -.40], screen: [-.333, .745, -.626, .14]},
 };
+// в салоне Toyota руки нарисованы вместе с рулём (голые): надеваем на них перчатки с манжетой
+function gloveModelHands(t, car, ext){
+  const hands = []; ext.traverse(o => { if (o.isMesh && o.material.name === 'steer_mat_94') hands.push(o); });
+  for (const o of hands){
+    car.updateMatrixWorld(true);
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), pos = g.attributes.position;
+    const toCar = car.matrixWorld.clone().invert().multiply(o.matrixWorld), v = new THREE.Vector3();
+    const z = Float32Array.from({length: pos.count}, (_, i) => v.fromBufferAttribute(pos, i).applyMatrix4(toCar).z);
+    const near = z.reduce((a, b) => Math.max(a, b), -Infinity);            // край у пилота — запястья
+    const parts = [[], []];
+    for (let i = 0; i < pos.count; i += 3) parts[(z[i] + z[i+1] + z[i+2]) / 3 > near - .05 ? 1 : 0].push(i, i+1, i+2);
+    g.setIndex(parts.flat()); g.clearGroups(); g.addGroup(0, parts[0].length, 0); g.addGroup(parts[0].length, parts[1].length, 1);
+    const cloth = color => new THREE.MeshStandardMaterial({color, roughness: .7, normalMap: o.material.normalMap, side: o.material.side, name: 'steer_glove'});
+    o.geometry = g; o.material = [cloth(t.p), cloth(t.a)];
+  }
+}
 function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
   if (!c) return null;
   car.updateMatrixWorld(true);
@@ -1790,6 +1851,7 @@ function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
     for (const o of parts) pivot.attach(o);
     ext.attach(pivot);
   }
+  gloveModelHands(t, car, pivot || ext);
   // рабочий дисплей и шифт-лайт поверх приборки
   const sc = c.screen || [c.wheel[0], c.wheel[1] + .12, c.wheel[2] - .08, .15];
   const live = new THREE.Group(); live.position.copy(V(sc)); live.position.z += .012;
@@ -3057,16 +3119,25 @@ function nextTyre(){
 // ---------- соперники ----------
 // издали: лёгкая копия болида своей команды (один атлас, ~15 тыс. треугольников)
 const TEAM_LOD = {}, lodAsked = {};
+const lodFile = name => classId === 'f1' ? TEAM_FILES[name] : classId === 'gt3' ? GT3_FILES[name] : classId === 'lmp' ? LMP_FILES[name] : null;
 function loadTeamLod(name){
-  const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
-  return lodAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}_lod.glb?v=2`, g => { lodCut(g.scene); TEAM_LOD[name] = g.scene; done(g.scene); }, undefined,
-    e => { modelFailed(e); lodAsked[name] = null; done(null); }));
+  const f = lodFile(name), cls = classId, key = cls + ':' + name; if (!f) return Promise.resolve(null);
+  return lodAsked[key] ||= new Promise(done => carLoader.load(`${cls}_${f}_lod.glb?v=3`, g => { lodCut(g.scene); TEAM_LOD[key] = g.scene; done(g.scene); }, undefined,
+    e => { modelFailed(e); lodAsked[key] = null; done(null); }));
 }
 // прозрачные места наклеек в атласе просто вырезаются
 const lodCut = root => root.traverse(o => { if (o.isMesh) Object.assign(o.material, {transparent: false, depthWrite: true, alphaTest: .5}); });
 function farCar(t){
-  if (classId !== 'f1' || !TEAM_LOD[t.name]) return lowCar(t);
-  const g = new THREE.Group(), root = TEAM_LOD[t.name].clone(true);
+  const src = TEAM_LOD[classId + ':' + t.name];
+  if (!src) return lowCar(t);
+  const g = new THREE.Group(), root = src.clone(true);
+  if (classId !== 'f1'){                      // GT3 и LMP1: ставим так же, как подробную модель
+    root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+    let z = 0, k = 0;
+    root.traverse(o => { if (/^wheel\.?(Ft|Bk)\.?(L|R)$/.test(o.name)){ z += o.getWorldPosition(new THREE.Vector3()).z; k++; } });
+    const holder = new THREE.Group(); holder.add(root); holder.position.z = -z / (k || 1); g.add(holder);
+    g.userData.wing = new THREE.Object3D(); return g;
+  }
   root.rotation.y = Math.PI; root.updateMatrixWorld(true);
   const at = new THREE.Vector3(); let n = 0;
   root.traverse(o => { if (/^wheel\.?Ft\.?(L|R)$/.test(o.name)){ at.add(o.getWorldPosition(new THREE.Vector3())); n++; } });
@@ -3710,6 +3781,9 @@ async function startSession(){
   trackDef = mode.champ ? TRACK_DEFS[champ.round] : pickedTrack;
   $('resNext').style.display = 'none';
   const pair = () => [...new Set([team.name, friendTeam().name])];
+  const farNames = () => net.live ? pair() : mode.laps ? null : [team.name];
+  if (classId === 'gt3') await Promise.all((farNames() || Object.keys(GT3_FILES)).map(loadTeamLod));
+  if (classId === 'lmp') await Promise.all((farNames() || Object.keys(LMP_FILES)).map(loadTeamLod));
   if (classId === 'gt3' && quality.cars > 0){
     startSound();
     const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
