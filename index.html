@@ -105,6 +105,7 @@
   #editBar button{font-size:16px;font-weight:800;padding:10px 24px;margin:0 5px;border:0;border-radius:10px;background:#fff;color:#000}
   body.editbtn #editBar{display:flex}
   .touch{pointer-events:none}
+  #tilt{display:none !important}
   .touch button[data-k=wheel]{display:none;width:188px;height:188px;padding:0;background:none;touch-action:none}
   .touch button[data-k=wheel] canvas{width:100%;height:100%;opacity:.7;pointer-events:none;filter:brightness(1.5) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);transform:rotate(var(--turn,0deg))}
   body.wheelsteer .touch button[data-k=wheel]{display:block}
@@ -136,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1635';
+const BUILD = '1224-1641';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -169,11 +170,12 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
     <button id="netLeave">Отключиться</button>
   </div>
   <p id="netStatus">Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».</p>
+  <div id="ctrlRow" class="rows"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1635</div>
+  <div class="credit">Версия 1224-1641</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -3428,7 +3430,6 @@ function renderSettings(){
     row(label, get(), options, v => { set(v); store('f1p_prefs', JSON.stringify(prefs)); renderSettings(); })));
   renderButtons();
 }
-GAME_ROWS.unshift(['Руление', () => prefs.wheel, v => { prefs.wheel = v; applyWheel(); }, [['Кнопки', false], ['Руль', true]]]);
 $('openSet').onclick = () => { renderSettings(); $('settings').style.display = 'flex'; };
 $('closeSet').onclick = () => {
   $('settings').style.display = 'none';
@@ -3785,7 +3786,19 @@ async function startTilt(){
   }, 800);
   return true;
 }
+// один переключатель на все три способа рулить — в меню на виду
+const controlNow = () => tilt.on ? 'tilt' : prefs.wheel ? 'wheel' : 'buttons';
+function setControl(v){
+  prefs.wheel = v === 'wheel'; tilt.on = v === 'tilt';
+  store('f1p_prefs', JSON.stringify(prefs)); store('f1p_tilt', tilt.on ? '1' : '0');
+  tilt.on ? useTilt() : tiltLabel();
+  applyWheel();
+}
+function renderControl(){
+  $('ctrlRow').replaceChildren(row('Управление', controlNow(), [['Кнопки', 'buttons'], ['🛞 Руль', 'wheel'], ['Наклон', 'tilt']], setControl));
+}
 function tiltLabel(){
+  renderControl();
   $('tilt').textContent = tilt.on ? 'Руль: наклон телефона' : 'Руль: кнопки';
   document.body.classList.toggle('tilting', tilt.on && tilt.seen);
 }
@@ -3798,6 +3811,7 @@ async function useTilt(){
   }, 2200);
   setTimeout(tiltLabel, 400);
 }
+if (prefs.wheel) tilt.on = false;
 $('tilt').onclick = () => {
   tilt.on = !tilt.on;
   try { localStorage.setItem('f1p_tilt', tilt.on ? '1' : '0'); } catch(e){}
@@ -3923,6 +3937,7 @@ function menuExtras(){
   $('champInfo').style.display = on ? 'flex' : 'none';
   $('champInfo').firstElementChild.textContent = done ? 'Чемпионат окончен, начнётся новый' : `Этап ${c.round + 1} из ${TRACK_DEFS.length}: ${TRACK_DEFS[c.round].name} (трасса выбирается сама)`;
   $('champReset').style.display = c.round ? 'block' : 'none';
+  renderControl();
   $('challenge').style.display = myBest() ? 'block' : 'none';
 }
 $('champReset').onclick = () => { champ = newChamp(); try { localStorage.removeItem(champKey()); } catch(e){} menuExtras(); };
