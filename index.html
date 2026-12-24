@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1703';
+const BUILD = '1224-1712';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,10 +175,11 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1703</div>
+  <div class="credit">Версия 1224-1712</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
+  <div class="credit">Пилот и шлем: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и цвета изменены)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
   <div class="credit">Спа: «Circuit de Spa-Francorchamps 2022 layout», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
@@ -442,12 +443,12 @@ function addDriver(t, car){
   d.userData = {pose, view};
   return d;
 }
-// фигура человека: «Male body», ChickyNicky, CGTrader (поза и раскраска изменены)
+// фигура человека: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и раскраска изменены)
 let MAN_GLB = null;
 {
   const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
-  new GLTFLoader().setDRACOLoader(draco).load('man.glb?v=1', g => { MAN_GLB = g.scene; window.F1 && (window.F1.man = true); },
-    undefined, e => console.warn('man.glb не загрузилась', e));
+  new GLTFLoader().setDRACOLoader(draco).load('man2.glb?v=1', g => { MAN_GLB = g.scene; window.F1 && (window.F1.man = true); },
+    undefined, e => console.warn('man2.glb не загрузилась', e));
 }
 // пилоты: номер → фамилия и два цвета шлема (расцветки свои, не копии настоящих шлемов)
 const PILOTS = {
@@ -463,8 +464,36 @@ const PILOTS = {
 };
 const pilot = t => PILOTS[t.num] || ['', t.a, t.s];
 const who_ = e => (isGt() ? '' : pilot(e)[0]) || e.name;      // в GT фамилий нет: пишем команду
+// перекраска модели: красное на ней становится основным цветом, жёлтое (а на шлеме и белое) — вторым
+function tinted(src, main, trim, white){
+  const m = src.clone();
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uMain = {value: new THREE.Color(main)}; sh.uniforms.uTrim = {value: new THREE.Color(trim)};
+    sh.fragmentShader = 'uniform vec3 uMain; uniform vec3 uTrim;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
+      if (c.r > .07 && c.g < c.r*.4 && c.b < c.r*.45) diffuseColor.rgb = uMain * clamp(c.r*1.7, .25, 1.15) + .008;
+      else if (c.r > .22 && c.g > c.r*.42 && c.b < c.g*.45) diffuseColor.rgb = uTrim * clamp(c.r*1.3, 0., 1.1);
+      ${white ? 'else if (lo > .28 && hi - lo < .22) diffuseColor.rgb = uTrim * clamp(hi*1.2, 0., 1.1) + .008;' : ''}`);
+  };
+  m.customProgramCacheKey = () => 'tint' + (white ? 'w' : '');
+  return m;
+}
+// шлем из модели пилота, размером под радиус r; визором вперёд (-Z)
+function modelHelmet(t, r){
+  let src = null;
+  MAN_GLB?.getObjectByName('stand')?.traverse(o => { if (!src && o.isMesh && o.material.name === 'helmet') src = o; });
+  if (!src) return null;
+  const [, c1, c2] = pilot(t), geo = src.geometry.clone();
+  geo.computeBoundingBox();
+  const mid = geo.boundingBox.getCenter(new THREE.Vector3()), size = geo.boundingBox.getSize(new THREE.Vector3()), k = r*2.05 / size.x;
+  geo.translate(-mid.x, -mid.y, -mid.z); geo.scale(k, k, k); geo.rotateY(Math.PI);
+  const g = new THREE.Group(), mesh = new THREE.Mesh(geo, tinted(src.material, c1, c2, true)); mesh.castShadow = true; g.add(mesh);
+  return g;
+}
 // шлем: купол, полосы цвета пилота, визор и фамилия
 function helmet(t, r = .14){
+  const real = modelHelmet(t, r);
+  if (real) return real;
   const [name, c1, c2] = pilot(t), g = new THREE.Group();
   const gloss = c => new THREE.MeshPhysicalMaterial({color: c, clearcoat: 1, roughness: .18, metalness: .1});
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
@@ -483,21 +512,17 @@ function person(t, pose, withHelmet){
   if (!MAN_GLB) return null;
   const g = new THREE.Group(), src = MAN_GLB.getObjectByName(pose);
   if (!src) return null;
-  const mats = {
-    suit: new THREE.MeshStandardMaterial({color: t.p, roughness: .75}), glove: new THREE.MeshStandardMaterial({color: t.a, roughness: .6}),
-    boot: new THREE.MeshStandardMaterial({color: 0x131316, roughness: .7}), skin: new THREE.MeshStandardMaterial({color: 0xb9835f, roughness: .7}),
-  };
-  // комбинезон: брюки темнее, белый пояс и полоса на груди
-  mats.suit.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vH = position.y;');
-    sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\n if (vH < .98) diffuseColor.rgb = diffuseColor.rgb * .55 + vec3(.06); if ((vH > .98 && vH < 1.03) || (vH > 1.34 && vH < 1.37)) diffuseColor.rgb = vec3(.85);');
-  };
-  mats.suit.customProgramCacheKey = () => 'race-suit';
-  const body = src.clone(true);
-  body.traverse(o => { if (o.isMesh){ o.material = mats[(o.material.name || '').replace(/\.\d+$/, '')] || mats.suit; } });
+  const [, c1, c2] = pilot(t), body = src.clone(true);
+  body.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry = o.geometry.clone(); o.castShadow = true;             // своя копия: при уборке память освобождается
+    const name = o.material.name;
+    if (name === 'helmet'){ o.visible = !!withHelmet; o.material = tinted(o.material, c1, c2, true); }
+    else if (name === 'top' || name === 'bottom' || name === 'shoes') o.material = tinted(o.material, t.p, t.a, false);
+    else o.material = o.material.clone();
+  });
+  body.position.set(0, 0, 0); body.scale.setScalar(.96);
   body.rotation.y = Math.PI; g.add(body);                      // в модели лицо смотрит в +Z
-  if (withHelmet){ const h = helmet(t, .15); h.position.set(0, 1.66, -.02); g.add(h); }
   return g;
 }
 // боковина шины: цветные дуги по составу и надписи (бренд придуманный)
@@ -4175,7 +4200,7 @@ setInterval(() => {
 
 menuExtras();
 applyWheel();
-window.F1 = {wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
