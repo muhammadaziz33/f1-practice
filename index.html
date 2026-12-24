@@ -141,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-0020';
+const BUILD = '1225-0025';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -179,7 +179,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-0020</div>
+  <div class="credit">Версия 1225-0025</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -2659,10 +2659,10 @@ function engineSound(gas, brk){
   const key = {f1: 'v8', lmp: 'v12', gt3: 'tt8', gt4: 'v8', cup: 'f6'}[classId];
   const real = A[key];                    // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  const [lo, span] = {f1:[.55, 1.2], lmp:[.45, .62], gt3:[.5, .75], gt4:[.3, .52], cup:[.55, 1.05]}[classId];
+  const [lo, span] = {f1:[.55, 1.2], lmp:[.45, .62], gt3:[.8, 1.05], gt4:[.3, .52], cup:[.55, 1.05]}[classId];
   if (real) set(real.playbackRate, (lo + r*span)*(blip ? 1.12 : 1), brk ? .045 : .04);
   for (const k of ['v8', 'v12', 'f6', 'tt8']){
-    const g = A[k + 'G']; if (g) set(g.gain, real && k === key ? on*(k === 'v8' ? .3 + r*.2 : .32 + r*.22) : 0, .02);
+    const g = A[k + 'G']; if (g) set(g.gain, real && k === key ? on*(k === 'v8' ? .3 + r*.2 : k === 'tt8' ? .6 + r*.35 : .32 + r*.22) : 0, .02);
   }
   // визг шин и тормозов
   set(A.brakeG.gain, brk && st.speed > 4 && !muted && st.running ? .11*Math.min(1, av/55) : 0, .05);
