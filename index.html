@@ -37,6 +37,10 @@
   #go{font-size:20px;font-weight:800;padding:12px 44px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer;margin-top:4px}
   #results{position:fixed;left:0;right:0;bottom:0;max-height:46%;overflow:auto;padding:8px 0 14px;background:rgba(8,9,12,.82);display:none;flex-direction:column;align-items:center;gap:6px;z-index:5;touch-action:pan-y}
   #results h2{margin:0}
+  #resNext{display:none;font-size:17px;font-weight:800;padding:10px 26px;border:0;border-radius:10px;background:#e10600;color:#fff;flex:none}
+  #champInfo{display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:13px}
+  #champReset,#challenge{font-size:13px;font-weight:700;padding:7px 14px;border:1px solid #666;border-radius:9px;background:#1a1b22;color:#fff;flex:none}
+  #challenge{display:none}
   body.podium #flag, body.podium #rescue, body.podium .panel, body.podium #map, body.podium .touch{display:none !important}
   #results pre{flex:none;font-size:13px;line-height:1.45;margin:0}
   #toMenu{flex:none;font-size:17px;font-weight:800;padding:10px 34px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer}
@@ -123,10 +127,10 @@
 <div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button></div>
 <div class="touch" id="tc"><button data-k="cam">🎥</button><button data-k="snd">🔊</button><button data-k="tyre">PIT</button><button data-k="menu">☰</button><button data-k="zero" class="zero">⊙</button></div>
 <div class="touch" id="tr"><button data-k="ers">ERS</button><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
-<div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
+<div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1528';
+const BUILD = '1224-1538';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -142,6 +146,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="classes"></div>
   <h2>Режим</h2>
   <div class="grid" id="modes"></div>
+  <div id="champInfo"><span></span><button id="champReset">Начать заново</button></div>
   <h2>Погода</h2>
   <div class="grid" id="weather"></div>
   <h2>Трасса</h2>
@@ -159,9 +164,10 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   </div>
   <p id="netStatus">Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».</p>
   <button id="openSet">⚙ Настройки</button>
+  <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1528</div>
+  <div class="credit">Версия 1224-1538</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
@@ -2098,7 +2104,7 @@ function updateSparks(dt){
 scene.add(SPARKS.pts);
 
 // ======================= СОСТОЯНИЕ =======================
-let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], compound = COMPOUNDS[1];
+let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], pickedTrack = TRACK_DEFS[0], compound = COMPOUNDS[1];
 const st = {slip: 0, spinT: 0, pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
   last: null, best: null, tempF: 82, tempR: 82, ers: 1, dmg: {wing: 0, body: 0, rear: 0, axleF: 0, axleR: 0, side: 1}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
 const bestKey = () => 'f1p_best_' + trackDef.id + (classId === 'f1' ? '' : '_' + classId);
@@ -2533,7 +2539,7 @@ function step(dt){
     }
   }
   if (prev > N*0.9 && st.idx < N*0.1){
-    if (st.lapStart == null){ st.lapStart = st.sectorStart = now; st.lap = 1; st.sector = 0; }
+    if (st.lapStart == null){ st.lapStart = st.sectorStart = now; st.lap = 1; st.sector = 0; ghostRec.length = 0; }
     else if (st.passedMid){
       const lt = now - st.lapStart, s3 = now - st.sectorStart;
       if (!st.bestSectors[2] || s3 < st.bestSectors[2]) st.bestSectors[2] = s3;
@@ -2542,6 +2548,8 @@ function step(dt){
       if (pb){ st.best = lt; try { localStorage.setItem(bestKey(), lt); } catch(e){} }
       flash((pb ? 'Лучший круг! ' : 'Круг ') + fmt(lt), pb ? '#b14cff' : '#fff');
       st.lapStart = st.sectorStart = now; st.lap++; st.sector = 0;
+      saveGhost(lt); ghostRec.length = 0;
+      if (mode.quali && st.finish == null) finishQuali(lt);
     }
     st.passedMid = false;
   }
@@ -2636,6 +2644,7 @@ function showRetired(){
     ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n')
     : 'Машина разбита. Начни заново из меню.';
   $('results').style.display = 'flex';
+  if (mode.champ && all.length) scoreChamp(all);
 }
 function showFlag(){
   const now = performance.now(), el = $('flag');
@@ -2662,7 +2671,7 @@ function hud(){
   $('kmh').textContent = kmh;
   $('gear').textContent = gearInfo.gear;
   $('rpm').style.width = (gearInfo.rpm * 100).toFixed(0) + '%';
-  const now = performance.now() / 1000, cur = st.lapStart != null ? (st.out ? st.outAt/1000 : now) - st.lapStart : null;
+  const now = performance.now() / 1000, cur = mode.quali && st.finish != null ? st.last : st.lapStart != null ? (st.out ? st.outAt/1000 : now) - st.lapStart : null;
   const sec = i => st.sectors[i] != null ? st.sectors[i].toFixed(3) : '--.---';
   if (mode.laps){
     const all = standings(), pos = all.findIndex(e => e.me) + 1, mate = all.findIndex(e => e.mate) + 1;
@@ -2687,9 +2696,11 @@ const MODES = [
   {id:'r3', name:'Гонка', sub:'3 круга · все команды', laps:3},
   {id:'r5', name:'Гонка', sub:'5 кругов · все команды', laps:5},
   {id:'r10', name:'Гонка', sub:'10 кругов · все команды', laps:10},
+  {id:'q3', name:'Квалификация', sub:'круг на время, потом гонка 3 круга', laps:0, quali:3},
+  {id:'champ', name:'Чемпионат', sub:'5 трасс · очки как в Формуле-1', laps:3, champ:true},
 ];
 const SECOND_NUM = {'Toyota':8,'Cadillac':39,'BMW':15,'Porsche':24,'Audi':3,'Peugeot':94,'Rebellion':13,'ByKolles':22,'Ferrari':44,'Red Bull':6,'McLaren':81,'Mercedes':12,'Aston Martin':18,'Alpine':43,'Williams':55,'Racing Bulls':41,'Haas':87,'Sauber':5};
-let mode = MODES[0];
+let mode = MODES[0], pickedMode = MODES[0], nextMode = null;   // mode — что идёт сейчас, picked — что выбрано в меню
 const race = {bots: [], goAt: 0, started: false, over: false, order: []};
 const PIT = {from: 150, ahead: -6, step: 11, limit: 80/3.6};   // from — сколько точек до линии, ahead — после неё
 
@@ -2966,21 +2977,25 @@ function rivalMesh(t){
   group.add(low);
   return {group, low, hi};
 }
+function raceEntries(){
+  const list = [];
+  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team, skill: .76 + Math.random() * .07}); });
+  return list.sort(() => Math.random() - .5);
+}
 function setupRace(){
   clearBots();
   race.started = false; race.over = false; race.flag = false; race.profile = speedProfile();
-  const list = [];
-  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team}); });
-  list.sort(() => Math.random() - .5);
+  const list = race.grid ? race.grid.entries : raceEntries();
   if (net.live) list.length = 0;                       // вдвоём с другом — без ботов
-  const playerSlot = net.live ? (net.host ? 1 : 2) : 10; let slot = 0;
+  const playerSlot = net.live ? (net.host ? 1 : 2) : race.grid ? race.grid.pos : 10; let slot = 0;
+  race.grid = null;
   const gridPos = s => ({i: (T.N - 2 - 2*s + T.N) % T.N, lat: s % 2 ? -3 : 3});
   for (const e of list){
     if (++slot === playerSlot) slot++;
     const g = gridPos(slot), {group, low, hi} = rivalMesh(e.t);
     scene.add(group);
     const b = {...e, group, low, hi, d: T.DIST[g.i] - T.total, lat: g.lat, home: (Math.random() - .5) * 4, v: 0, dmg: 0, hitUntil: 0,
-      skill: .76 + Math.random() * .07, pitLap: mode.laps >= 3 ? 1 + Math.floor(Math.random() * (mode.laps - 1)) : -1, pit: 0, wait: 0, finish: null, box: null};
+      pitLap: mode.laps >= 3 ? 1 + Math.floor(Math.random() * (mode.laps - 1)) : -1, pit: 0, wait: 0, finish: null, box: null};
     race.bots.push(b); placeBot(b);
   }
   const me = gridPos(playerSlot);
@@ -3171,6 +3186,7 @@ function showResults(){
   $('resTitle').textContent = `Финиш! Ты ${me}-й из ${all.length}`;
   $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n');
   $('results').style.display = 'flex';
+  if (mode.champ) scoreChamp(all);
   buildPodium(all.slice(0, 3));
 }
 
@@ -3334,7 +3350,7 @@ function trackIcon(def){
   const d = pts.filter((_, i) => i % 3 === 0).map(([x, z], i) => `${i ? 'L' : 'M'}${(2 + (x-x0)*sc).toFixed(1)},${(2 + (z-z0)*sc).toFixed(1)}`).join('') + 'Z';
   return `<svg class="tm" viewBox="0 0 44 44"><path d="${d}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
 }
-cards($('modes'), MODES, m => `<span>${m.name}<br><small>${m.sub}</small></span>`, m => mode = m, 0);
+cards($('modes'), MODES, m => `<span>${m.name}<br><small>${m.sub}</small></span>`, m => pickedMode = m, 0);
 let composer = null, bloomLoading = false;
 async function setupBloom(){
   if (composer || bloomLoading) return;
@@ -3421,7 +3437,7 @@ function showFps(now){
   fpsCount = 0; fpsSince = now;
 }
 cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></span>`, w => weatherMode = w, 0);
-cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => trackDef = d, 0);
+cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => pickedTrack = d, 0);
 let menuTyre = COMPOUNDS[1];
 cards($('tyres'), COMPOUNDS, c => `<span class="sw" style="border-radius:50%;background:#151515;box-shadow:inset 0 0 0 5px ${hex(c.color)}"></span><span>${c.name}<br><small>${({S:'быстрее, но быстро изнашиваются', M:'баланс', H:'медленнее, но надолго', I:'для лёгкого дождя', W:'для ливня'})[c.id]}</small></span>`, c => menuTyre = compound = c, 1);
 const teamCards = () => cards($('teams'), TEAMS, t => `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span><span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, 0);
@@ -3449,14 +3465,15 @@ function resumeSession(){
 $('resume').onclick = resumeSession;
 $('menu').addEventListener('click', e => { if (e.target.closest('.card')) offerResume(false); }, true);   // выбрал другое — это уже новый заезд
 function openMenu(){ if (st.running && !st.out && st.finish == null){ pausedAt = performance.now(); offerResume(true); $('menu').scrollTop = 0; } else offerResume(false);
-  releaseAll(); st.running = false; wx.drops.visible = false; if (scene.fog){ scene.fog.near = 500; scene.fog.far = 3200; } if (wx.daySky) scene.background = wx.daySky; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
+  releaseAll(); st.running = false; wx.drops.visible = false; if (scene.fog){ scene.fog.near = 500; scene.fog.far = 3200; } if (wx.daySky) scene.background = wx.daySky; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); menuExtras(); }
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = async () => {
+  race.grid = null; nextMode = null;
   if (net.live && !net.host) return netSay('Заезд запускает создатель комнаты — выбери команду и жди.');
   if (net.live){
     net.loaded = net.ready = false;
-    netSend({t: 'start', c: classId, tr: trackDef.id, m: mode.id, w: weatherMode.id, ti: TEAMS.indexOf(team)});
+    netSend({t: 'start', c: classId, tr: pickedTrack.id, m: pickedMode.id, w: weatherMode.id, ti: TEAMS.indexOf(team)});
   }
   await runStart();
   net.loaded = true; netGo();
@@ -3468,6 +3485,12 @@ async function runStart(){
 }
 async function startSession(){
   offerResume(false);
+  mode = nextMode || pickedMode; nextMode = null;
+  if (net.live && mode.quali) mode = {...mode, laps: mode.quali, quali: 0};    // вдвоём — сразу гонка
+  if (net.live && mode.champ) mode = {...mode, champ: false};
+  if (mode.champ){ champ = loadChamp(); if (champ.round >= TRACK_DEFS.length) champ = newChamp(); }
+  trackDef = mode.champ ? TRACK_DEFS[champ.round] : pickedTrack;
+  $('resNext').style.display = 'none';
   const pair = () => [...new Set([team.name, friendTeam().name])];
   if (classId === 'gt3' && quality.cars > 0){
     startSound();
@@ -3505,7 +3528,7 @@ async function startSession(){
   if (car){ scene.remove(car); freeObject(car); }
   car = buildCar(team, compound); scene.add(car);
   const side = net.live && !net.host ? 3 : -3;          // вдвоём стоим рядом, а не друг в друге
-  placeAt((T.N - 12) % T.N, side);
+  placeAt((T.N - (mode.quali ? 60 : 12)) % T.N, side);      // в квалификации — с разгоном
   st.cam = prefs.cam;
   centreHead();
   releaseAll();
@@ -3515,6 +3538,7 @@ async function startSession(){
   drawMapBase(T); flashUntil = 0; resetFlags(); clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
   else if (net.live) addFriend({t: friendTeam(), k: 0, mate: false}, (T.N - 12) % T.N, -side);
+  setupGhost();
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
   $('menu').style.display = 'none';
@@ -3762,7 +3786,7 @@ function frame(now){
     } else centreHead();
     camera.near = st.cam === 1 && car.userData.native ? .03 : .1; camera.updateProjectionMatrix();
     sun.position.copy(st.pos).add(new THREE.Vector3(-40, 70, 30)); sun.target.position.copy(st.pos);
-    hud(); updateLine(now);
+    hud(); updateLine(now); updateGhost();
     if (podium) updatePodium(dt);
   } else {
     const t = now / 1000 * 0.04, c = T.S[0];
@@ -3774,6 +3798,107 @@ function frame(now){
   showFps(now);
   requestAnimationFrame(frame);
 }
+// ======================= КВАЛИФИКАЦИЯ =======================
+function finishQuali(lt){
+  st.finish = performance.now(); st.frozen = true; st.speed = 0; st.drs = false;
+  const profile = speedProfile(), N = T.N;
+  const lapAt = skill => profile.reduce((sum, v, i) => sum + ((i === N-1 ? T.total : T.DIST[i+1]) - T.DIST[i]) / (v * skill), 0);
+  const entries = raceEntries().map(e => ({...e, time: lapAt(e.skill)})).sort((a, b) => a.time - b.time);
+  const pos = entries.filter(e => e.time < lt).length + 1;
+  race.grid = {entries, pos};
+  const rows = entries.map(e => ({time: e.time, text: `${who_(e.t).padEnd(11)} ${e.t.name} #${e.t.num}`}));
+  rows.splice(pos - 1, 0, {time: lt, text: `${who_(team).padEnd(11)} ${team.name} #${team.num}  ← ты`});
+  $('resTitle').textContent = pos === 1 ? 'Поул-позиция!' : `Квалификация: ты ${pos}-й из ${rows.length}`;
+  $('resList').textContent = rows.map((r, i) => `${String(i+1).padStart(2)}.  ${fmt(r.time)}  ${r.text}`).join('\n');
+  nextButton('На старт гонки ▶', () => { nextMode = {...mode, laps: mode.quali, quali: 0}; });
+  $('results').style.display = 'flex';
+}
+function nextButton(label, prepare){
+  const b = $('resNext'); b.textContent = label; b.style.display = 'block';
+  b.onclick = async () => { b.style.display = 'none'; $('results').style.display = 'none'; st.running = false; prepare(); await runStart(); };
+}
+
+// ======================= ЧЕМПИОНАТ =======================
+const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const champKey = () => 'f1p_champ_' + classId;
+const newChamp = () => ({round: 0, pts: {}});
+let champ = newChamp();
+function loadChamp(){
+  try { const c = JSON.parse(localStorage.getItem(champKey())); if (c && Number.isInteger(c.round) && c.pts) return c; } catch(e){}
+  return champ.cls === classId ? champ : newChamp();
+}
+function scoreChamp(all){
+  if (champ.scored === champ.round) return;
+  champ.cls = classId; champ.scored = champ.round;
+  all.forEach((e, i) => {
+    const key = e.me ? 'me' : `${e.name} #${e.num}`, row = champ.pts[key] ||= {p: 0};
+    row.label = e.me ? `${team.name} #${team.num}  ← ты` : `${e.name} #${e.num}`;
+    if (!(e.me && st.out)) row.p += POINTS[i] || 0;
+  });
+  champ.round++;
+  store(champKey(), JSON.stringify(champ));
+  const table = Object.entries(champ.pts).sort((a, b) => b[1].p - a[1].p), mine = table.findIndex(([k]) => k === 'me') + 1;
+  const last = champ.round >= TRACK_DEFS.length;
+  $('resTitle').textContent = last ? (mine === 1 ? 'ТЫ ЧЕМПИОН! 🏆' : `Чемпионат окончен: ты ${mine}-й`) : `${$('resTitle').textContent} · этап ${champ.round} из ${TRACK_DEFS.length}`;
+  $('resList').textContent = 'ОБЩИЙ ЗАЧЁТ\n' + table.map(([, r], i) => `${String(i+1).padStart(2)}.  ${String(r.p).padStart(3)}  ${r.label}`).join('\n') + '\n\nГОНКА\n' + $('resList').textContent;
+  nextButton(last ? 'Новый чемпионат ▶' : `Следующая гонка: ${TRACK_DEFS[champ.round].name} ▶`, () => {});
+}
+function menuExtras(){
+  const c = loadChamp(), on = pickedMode.champ, done = c.round >= TRACK_DEFS.length;
+  $('champInfo').style.display = on ? 'flex' : 'none';
+  $('champInfo').firstElementChild.textContent = done ? 'Чемпионат окончен, начнётся новый' : `Этап ${c.round + 1} из ${TRACK_DEFS.length}: ${TRACK_DEFS[c.round].name} (трасса выбирается сама)`;
+  $('champReset').style.display = c.round ? 'block' : 'none';
+  $('challenge').style.display = myBest() ? 'block' : 'none';
+}
+$('champReset').onclick = () => { champ = newChamp(); try { localStorage.removeItem(champKey()); } catch(e){} menuExtras(); };
+$('menu').addEventListener('click', e => { if (e.target.closest('.card')) menuExtras(); });
+
+// ======================= ВЫЗОВ ДРУГУ =======================
+const pickedBestKey = () => 'f1p_best_' + pickedTrack.id + (classId === 'f1' ? '' : '_' + classId);
+function myBest(){ try { return parseFloat(localStorage.getItem(pickedBestKey())) || null; } catch(e){ return null; } }
+$('challenge').onclick = async () => {
+  const best = myBest(); if (!best) return;
+  const text = `Мой лучший круг в F1 Practice: ${pickedTrack.name}, ${CLASSES.find(c => c.id === classId).name}: ${fmt(best)}. Побей!`;
+  const url = location.origin + location.pathname, tg = window.Telegram?.WebApp;
+  if (tg?.initData) return tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+  try { if (navigator.share) return await navigator.share({text, url}); await navigator.clipboard.writeText(`${text} ${url}`); $('challenge').textContent = 'Скопировано: вставь в чат'; } catch(e){}
+};
+
+// ======================= ПРИЗРАЧНЫЙ КРУГ =======================
+// лучший круг записывается 10 раз в секунду и повторяется полупрозрачной машиной
+const ghostRec = [];
+let ghost = null, ghostCar = null;
+const ghostKey = () => 'f1p_ghost_' + bestKey();
+const ghostOn = () => !mode.laps && !net.live;
+function setupGhost(){
+  if (ghostCar){ scene.remove(ghostCar); freeObject(ghostCar); ghostCar = null; }
+  ghost = null; ghostRec.length = 0;
+  if (!ghostOn()) return;
+  try { const g = JSON.parse(localStorage.getItem(ghostKey())); if (g?.t && g.s?.length >= 8) ghost = g; } catch(e){}
+  ghostCar = lowCar(team);
+  const mat = new THREE.MeshBasicMaterial({color: 0x7fd8ff, transparent: true, opacity: .32, depthWrite: false});
+  ghostCar.traverse(o => { if (o.isMesh){ o.material.dispose(); o.material = mat; } });
+  ghostCar.visible = false; scene.add(ghostCar);
+}
+function saveGhost(lt){
+  if (!ghostOn() || ghostRec.length < 8 || (ghost && lt >= ghost.t)) return;
+  ghost = {t: lt, s: ghostRec.slice()};
+  store(ghostKey(), JSON.stringify(ghost));
+}
+function updateGhost(){
+  if (!ghostCar) return;
+  const running = st.lapStart != null && !st.out && st.finish == null, el = running ? performance.now()/1000 - st.lapStart : 0;
+  if (running) while (ghostRec.length / 4 <= el * 10 && ghostRec.length < 24000) ghostRec.push(Math.round(st.pos.x*10), Math.round(st.pos.y*10), Math.round(st.pos.z*10), Math.round(st.yaw*100));
+  const n = ghost ? ghost.s.length / 4 : 0, f = el * 10, i = Math.floor(f);
+  ghostCar.visible = running && i < n - 1;
+  if (!ghostCar.visible) return;
+  const s = ghost.s, k = i*4, t = f - i, mix = o => s[k+o] + (s[k+4+o] - s[k+o]) * t;
+  ghostCar.position.set(mix(0)/10, mix(1)/10, mix(2)/10);
+  const a = s[k+3]/100, d = s[k+7]/100 - a;
+  ghostCar.rotation.y = a + Math.atan2(Math.sin(d), Math.cos(d)) * t;
+  ghostCar.visible = ghostCar.position.distanceToSquared(st.pos) > 9;          // вплотную не заслоняет обзор
+}
+
 // ======================= ОНЛАЙН С ДРУГОМ =======================
 // прямое соединение двух телефонов (WebRTC); бесплатный сервер PeerJS нужен только чтобы найти друг друга по коду
 const net = {peer: null, conn: null, live: false, host: false, friendTi: 0, state: null, ready: false, loaded: false};
@@ -3907,7 +4032,8 @@ setInterval(() => {
     d: playerProgress(), laps: st.lapsDone, fin: st.finish == null ? null : st.finish - race.goAt, wt: net.host ? wx.target : null});
 }, 50);
 
-window.F1 = {net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+menuExtras();
+window.F1 = {get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
