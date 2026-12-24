@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1825';
+const BUILD = '1224-1849';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +175,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1825</div>
+  <div class="credit">Версия 1224-1849</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -3055,6 +3055,27 @@ function nextTyre(){
 }
 
 // ---------- соперники ----------
+// издали: лёгкая копия болида своей команды (один атлас, ~15 тыс. треугольников)
+const TEAM_LOD = {}, lodAsked = {};
+function loadTeamLod(name){
+  const f = TEAM_FILES[name]; if (!f) return Promise.resolve(null);
+  return lodAsked[name] ||= new Promise(done => carLoader.load(`f1_${f}_lod.glb?v=2`, g => { lodCut(g.scene); TEAM_LOD[name] = g.scene; done(g.scene); }, undefined,
+    e => { modelFailed(e); lodAsked[name] = null; done(null); }));
+}
+// прозрачные места наклеек в атласе просто вырезаются
+const lodCut = root => root.traverse(o => { if (o.isMesh) Object.assign(o.material, {transparent: false, depthWrite: true, alphaTest: .5}); });
+function farCar(t){
+  if (classId !== 'f1' || !TEAM_LOD[t.name]) return lowCar(t);
+  const g = new THREE.Group(), root = TEAM_LOD[t.name].clone(true);
+  root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+  const at = new THREE.Vector3(); let n = 0;
+  root.traverse(o => { if (/^wheel\.?Ft\.?(L|R)$/.test(o.name)){ at.add(o.getWorldPosition(new THREE.Vector3())); n++; } });
+  at.divideScalar(n || 1);
+  const holder = new THREE.Group(); holder.add(root); holder.position.set(-at.x, .36 - at.y, -1.62 - at.z); g.add(holder);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), new THREE.MeshStandardMaterial({color: t.a, roughness: .35}));
+  head.position.set(0, .8, .03); g.add(head);
+  g.userData.wing = new THREE.Object3D(); return g;
+}
 function lowCar(t){
   const g = new THREE.Group(), geos = [], lmp = isLmp;
   const put = (geo, color, x, y, z) => {
@@ -3146,7 +3167,7 @@ function freeObject(root){
 }
 function clearBots(){ for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
 function rivalMesh(t){
-  const e = {t}, group = new THREE.Group(), low = lowCar(t);
+  const e = {t}, group = new THREE.Group(), low = farCar(t);
     let hi = null;
     if (bodyModel(e.t) && quality.cars > 0){
       hi = new THREE.Group(); const made = gtExterior(e.t, hi, 0);
@@ -3707,7 +3728,8 @@ async function startSession(){
     startSound();
     const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка болидов…'; $('go').disabled = true;
-    await Promise.all(names.map(loadTeamCar));
+    const far = net.live || mode.laps ? (net.live ? pair() : Object.keys(TEAM_FILES)) : [team.name];
+    await Promise.all([...names.map(loadTeamCar), ...far.map(loadTeamLod)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (tilt.on) useTilt();
@@ -4158,7 +4180,7 @@ function setupGhost(){
   ghost = null; ghostRec.length = 0;
   if (!ghostOn()) return;
   try { const g = JSON.parse(localStorage.getItem(ghostKey())); if (g?.t && g.s?.length >= 8) ghost = g; } catch(e){}
-  ghostCar = lowCar(team);
+  ghostCar = farCar(team);
   const mat = new THREE.MeshBasicMaterial({color: 0x7fd8ff, transparent: true, opacity: .32, depthWrite: false});
   ghostCar.traverse(o => { if (o.isMesh){ o.material.dispose(); o.material = mat; } });
   ghostCar.visible = false; scene.add(ghostCar);
