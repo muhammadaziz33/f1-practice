@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1649';
+const BUILD = '1224-1703';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +175,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1649</div>
+  <div class="credit">Версия 1224-1703</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -1545,6 +1545,50 @@ function dropBlueShield(car, steer){
     o.geometry = o.geometry.clone(); o.geometry.setIndex(keep);
   }
 }
+// в моделях колёса стоят с развалом: крутим каждое вокруг его настоящей оси, иначе оно «гуляет»
+const AXLES = new Map();
+function axleOf(spin){
+  const inv = spin.matrixWorld.clone().invert(), v = new THREE.Vector3(), pts = [];
+  spin.traverse(o => {
+    if (!o.isMesh) return;
+    const m = inv.clone().multiply(o.matrixWorld), p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++){ v.fromBufferAttribute(p, i).applyMatrix4(m); pts.push(v.x, v.y, v.z); }
+  });
+  let R = 0;
+  for (let i = 0; i < pts.length; i += 3) R = Math.max(R, Math.hypot(pts[i+1], pts[i+2]));
+  const ring = [];                                              // только шина: внутри бывают несимметричные детали
+  for (let i = 0; i < pts.length; i += 3) if (Math.hypot(pts[i+1], pts[i+2]) > R*.8) ring.push(pts[i], pts[i+1], pts[i+2]);
+  // настоящая ось — направление, вдоль которого шина самая узкая
+  const width = (y, z) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < ring.length; i += 3){ const d = ring[i] + y*ring[i+1] + z*ring[i+2]; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    return (hi - lo) / Math.hypot(1, y, z);
+  };
+  let best = width(0, 0), ay = 0, az = 0;
+  for (const step of [.04, .01, .0025]){
+    const cy = ay, cz = az;
+    for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++){
+      const y = cy + i*step, z = cz + j*step, w = width(y, z);
+      if (w < best - 1e-4){ best = w; ay = y; az = z; }
+    }
+  }
+  if (Math.hypot(ay, az) > .12) return new THREE.Vector3(1, 0, 0);      // развал больше 7° не бывает — значит, замер неверный
+  return new THREE.Vector3(1, ay, az).normalize();
+}
+function trueAxles(car, wheels){
+  car.updateMatrixWorld(true);
+  for (const w of wheels){
+    const mesh = w.spin.getObjectByProperty('isMesh', true);
+    if (!mesh) continue;
+    const key = mesh.geometry.uuid + w.spin.children[0].quaternion.toArray().map(v => v.toFixed(3)) + w.spin.children[0].scale.toArray();
+    let axis = AXLES.get(key);
+    if (!axis) AXLES.set(key, axis = axleOf(w.spin));
+    const tilt = new THREE.Group(), back = new THREE.Group();
+    tilt.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), axis); back.quaternion.copy(tilt.quaternion).invert();
+    for (const o of [...w.spin.children]) back.add(o);
+    w.g.add(tilt); tilt.add(w.spin); w.spin.add(back);
+  }
+}
 function teamCar(t, car, wheelScreen = true){
   const root = TEAM_GLB[t.name].clone(true);
   root.traverse(o => {
@@ -1566,6 +1610,7 @@ function teamCar(t, car, wheelScreen = true){
     car.add(g); car.updateMatrixWorld(true); spin.attach(o);
     return {g, spin, front, key};
   });
+  trueAxles(car, wheels);
   makeBreakable(car, wheels, 'team', 'uBroken > .5 && vCar.z < -2.2 && abs(vCar.x) > .2 && (uBroken > 1.5 || vCar.x > 0.)', 'uRear > .5 && vCar.z > 2.05 && vCar.y > .58');
   let steer = null; const sw = root.getObjectByName('steer');
   if (sw){
