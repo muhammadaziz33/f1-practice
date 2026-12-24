@@ -141,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-0013';
+const BUILD = '1225-0020';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -179,8 +179,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-0013</div>
+  <div class="credit">Версия 1225-0020</div>
   <details class="authors"><summary>Авторы</summary>
+  <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
   <div class="credit">Пилот и шлем: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и цвета изменены)</div>
@@ -2618,6 +2619,13 @@ function startSound(){
       const v12 = ctx.createBufferSource(); v12.buffer = buf; v12.loop = true; const g12 = gain(0, ctx.destination); v12.connect(g12); v12.start();
       audio.v12 = v12; audio.v12G = g12;
     }).catch(e => console.warn('v12', e));
+    // Porsche Cup — запись Porsche 992, GT3 — запись V8 с турбинами (McLaren 675LT)
+    for (const [key, file] of [['f6', 'f6.wav?v=1'], ['tt8', 'tt8.wav?v=1']]){
+      fetch(file).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
+        const src = ctx.createBufferSource(), g = gain(0, ctx.destination); src.buffer = buf; src.loop = true; src.connect(g); src.start();
+        audio[key] = src; audio[key + 'G'] = g;
+      }).catch(e => console.warn(key, e));
+    }
     audio = {ctx, brakeG, noiseBuf: buf, v8G, o1, o2, sub, subG, shaper, f, band, noiseG, turbo, turboG, hybrid, hybridG, g: out, lfo, lfoDepth, kind: null, gear: null, shift: 0};
   } catch(e){}
 }
@@ -2648,13 +2656,14 @@ function engineSound(gas, brk){
   set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
   const blip = now < (A.blip || 0);
   const on = muted || !st.running || podium ? 0 : (gas ? 1 : brk ? .95 : .7)*(now < A.shift ? .3 : blip ? 1.25 : 1);
-  const useV8 = classId === 'f1' || classId === 'gt3' || classId === 'gt4';
-  const real = useV8 ? A.v8 : A.v12;      // звучат записи, синтез остаётся запасным
+  const key = {f1: 'v8', lmp: 'v12', gt3: 'tt8', gt4: 'v8', cup: 'f6'}[classId];
+  const real = A[key];                    // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
-  const [lo, span] = {f1:[.55, 1.2], lmp:[.45, .62], gt3:[.34, .66], gt4:[.3, .52], cup:[.55, .75]}[classId];
+  const [lo, span] = {f1:[.55, 1.2], lmp:[.45, .62], gt3:[.5, .75], gt4:[.3, .52], cup:[.55, 1.05]}[classId];
   if (real) set(real.playbackRate, (lo + r*span)*(blip ? 1.12 : 1), brk ? .045 : .04);
-  set(A.v8G.gain, real && useV8 ? on*(.3 + r*.2) : 0, .02);
-  if (A.v12G) set(A.v12G.gain, real && !useV8 ? on*(.32 + r*.22) : 0, .02);
+  for (const k of ['v8', 'v12', 'f6', 'tt8']){
+    const g = A[k + 'G']; if (g) set(g.gain, real && k === key ? on*(k === 'v8' ? .3 + r*.2 : .32 + r*.22) : 0, .02);
+  }
   // визг шин и тормозов
   set(A.brakeG.gain, brk && st.speed > 4 && !muted && st.running ? .11*Math.min(1, av/55) : 0, .05);
 }
