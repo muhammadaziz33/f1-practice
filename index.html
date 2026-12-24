@@ -137,7 +137,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1736';
+const BUILD = '1224-1752';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -175,7 +175,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1736</div>
+  <div class="credit">Версия 1224-1752</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -1136,14 +1136,25 @@ function hills(T){
 
 // ======================= ТРАЕКТОРИЯ =======================
 // идеальная линия: стягиваем точки к середине соседей, не выходя за полотно
+// гоночная траектория: самый плавный путь в пределах асфальта — широкий заход, апекс у поребрика, широкий выход
+const LINES = new Map();                                        // считается один раз на трассу
 function racingLine(T){
-  const N = T.N, max = T.W/2 - 1.4, off = new Float32Array(N);
-  const P = i => ({x: T.S[i].x + T.RIGHT[i].x*off[i], z: T.S[i].z + T.RIGHT[i].z*off[i]});
-  for (const [k, passes] of [[24, 60], [12, 60], [6, 50], [3, 40], [1, 12]])
+  const cached = LINES.get(T.def.id);
+  if (cached?.length === T.N) return cached;
+  const N = T.N, max = Math.max(1, T.W/2 - 1.25), off = new Float32Array(N);
+  const X = new Float64Array(N), Z = new Float64Array(N);
+  const move = (i, v) => { off[i] = v; X[i] = T.S[i].x + T.RIGHT[i].x*v; Z[i] = T.S[i].z + T.RIGHT[i].z*v; };
+  for (let i = 0; i < N; i++) move(i, 0);
+  // сначала крупными шагами (форма всего поворота), потом мелкими (гладкость)
+  for (const [k, passes] of [[40, 140], [28, 130], [18, 120], [12, 100], [8, 80], [5, 60], [3, 45], [2, 30], [1, 20]])
     for (let n = 0; n < passes; n++) for (let i = 0; i < N; i++){
-      const a = P((i-k+N)%N), b = P((i+k)%N), c = P(i), R = T.RIGHT[i];
-      off[i] = THREE.MathUtils.clamp(off[i] + ((a.x+b.x)/2 - c.x)*R.x + ((a.z+b.z)/2 - c.z)*R.z, -max, max);
+      const a = (i-2*k+2*N)%N, b = (i-k+N)%N, c = (i+k)%N, d = (i+2*k)%N, R = T.RIGHT[i];
+      // наименьшая кривизна (четыре соседа) с небольшой долей «покороче» (два соседа)
+      const x = .9 * (4*(X[b]+X[c]) - X[a] - X[d]) / 6 + .1 * (X[b]+X[c]) / 2;
+      const z = .9 * (4*(Z[b]+Z[c]) - Z[a] - Z[d]) / 6 + .1 * (Z[b]+Z[c]) / 2;
+      move(i, THREE.MathUtils.clamp(off[i] + (x - X[i])*R.x + (z - Z[i])*R.z, -max, max));
     }
+  LINES.set(T.def.id, off);
   return off;
 }
 // пунктир по линии; цвет каждого штриха меняется на ходу
@@ -4299,7 +4310,7 @@ setInterval(() => {
 
 menuExtras();
 applyWheel();
-window.F1 = {person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {racingLine, buildTrack, TRACK_DEFS_: () => TRACK_DEFS, person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
