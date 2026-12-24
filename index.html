@@ -55,6 +55,11 @@
   .seg{display:flex;flex-wrap:wrap;gap:4px}
   .seg button{border:0;border-radius:8px;padding:8px 11px;background:#262833;color:#fff;font:inherit;cursor:pointer}
   .seg button.sel{background:#fff;color:#000;font-weight:700}
+  #online{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;flex:none}
+  #online button{font-size:14px;font-weight:700;padding:9px 16px;border:0;border-radius:10px;background:#2b5fd9;color:#fff;cursor:pointer}
+  #netCode{width:110px;font-size:20px;font-weight:800;letter-spacing:4px;text-align:center;text-transform:uppercase;border:2px solid #555;border-radius:10px;background:#0d0e13;color:#fff;user-select:text;-webkit-user-select:text;touch-action:auto}
+  #netLeave{display:none}
+  #netStatus{font-weight:700}
   #openSet,#closeSet{font-size:15px;font-weight:700;padding:10px 26px;border:2px solid #fff;border-radius:10px;background:#1a1b22;color:#fff;cursor:pointer;flex:none}
   #fps{display:none;left:50%;transform:translateX(-50%);bottom:8px;font-size:12px;padding:3px 8px}
   body.lmp #drs,body.lmp .touch button[data-k=drs],body.gt .touch button[data-k=ers]{display:none}
@@ -106,7 +111,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1457';
+const BUILD = '1224-1507';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -130,10 +135,18 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="tyres"></div>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
+  <h2>Онлайн с другом</h2>
+  <div id="online">
+    <button id="netHost">Создать комнату</button>
+    <input id="netCode" maxlength="5" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button id="netJoin">Войти</button>
+    <button id="netLeave">Отключиться</button>
+  </div>
+  <p id="netStatus">Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».</p>
   <button id="openSet">⚙ Настройки</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1457</div>
+  <div class="credit">Версия 1224-1507</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -2106,6 +2119,7 @@ document.addEventListener('visibilitychange', () => {
   shiftClocks(away);
 });
 function shiftClocks(away){
+  if (net.live) return;                                   // вдвоём часы общие и не останавливаются
   if (st.lapStart != null){ st.lapStart += away/1000; st.sectorStart += away/1000; }
   race.lightsAt += away; race.goAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away;
   for (const c of crews) c.busy += away;
@@ -2598,7 +2612,7 @@ function showRetired(){
   const all = mode.laps ? standings().sort((a, b) => !!a.me - !!b.me) : [];
   $('resTitle').textContent = mode.laps ? 'Красный флаг · ты выбыл из гонки' : 'Тяжёлая авария';
   $('resList').textContent = all.length
-    ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n')
+    ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n')
     : 'Машина разбита. Начни заново из меню.';
   $('results').style.display = 'flex';
 }
@@ -2631,7 +2645,7 @@ function hud(){
   const sec = i => st.sectors[i] != null ? st.sectors[i].toFixed(3) : '--.---';
   if (mode.laps){
     const all = standings(), pos = all.findIndex(e => e.me) + 1, mate = all.findIndex(e => e.mate) + 1;
-    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${who_(e)} #${e.num}`).join('\n');
+    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\n${net.live ? '' : `Напарник: ${mate}-й\n`}\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${who_(e)} #${e.num}`).join('\n');
   } else $('lap').textContent = `${trackDef.name} · ${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`;
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
   $('info').textContent = `${wx.w > .6 ? 'Ливень' : wx.w > .1 ? 'Дождь' : 'Сухо'} · шины ${Math.round(st.tempF)}°/${Math.round(st.tempR)}°${isGt() ? '' : '\nERS ' + Math.round(st.ers * 100) + '%'}${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
@@ -2902,17 +2916,8 @@ function freeObject(root){
   });
 }
 function clearBots(){ for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
-function setupRace(){
-  clearBots();
-  race.started = false; race.over = false; race.flag = false; race.profile = speedProfile();
-  const list = [];
-  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team}); });
-  list.sort(() => Math.random() - .5);
-  const playerSlot = 10; let slot = 0;
-  const gridPos = s => ({i: (T.N - 2 - 2*s + T.N) % T.N, lat: s % 2 ? -3 : 3});
-  for (const e of list){
-    if (++slot === playerSlot) slot++;
-    const g = gridPos(slot), group = new THREE.Group(), low = lowCar(e.t);
+function rivalMesh(t){
+  const e = {t}, group = new THREE.Group(), low = lowCar(t);
     let hi = null;
     if (bodyModel(e.t) && quality.cars > 0){
       hi = new THREE.Group(); const made = gtExterior(e.t, hi, 0);
@@ -2937,7 +2942,22 @@ function setupRace(){
       hi.traverse(o => { o.castShadow = false; });
       hi.userData.wheels = parts.wheels; hi.visible = false; group.add(hi);
     }
-    group.add(low); scene.add(group);
+  group.add(low);
+  return {group, low, hi};
+}
+function setupRace(){
+  clearBots();
+  race.started = false; race.over = false; race.flag = false; race.profile = speedProfile();
+  const list = [];
+  TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team}); });
+  list.sort(() => Math.random() - .5);
+  if (net.live) list.length = 0;                       // вдвоём с другом — без ботов
+  const playerSlot = net.live ? (net.host ? 1 : 2) : 10; let slot = 0;
+  const gridPos = s => ({i: (T.N - 2 - 2*s + T.N) % T.N, lat: s % 2 ? -3 : 3});
+  for (const e of list){
+    if (++slot === playerSlot) slot++;
+    const g = gridPos(slot), {group, low, hi} = rivalMesh(e.t);
+    scene.add(group);
     const b = {...e, group, low, hi, d: T.DIST[g.i] - T.total, lat: g.lat, home: (Math.random() - .5) * 4, v: 0, dmg: 0, hitUntil: 0,
       skill: .76 + Math.random() * .07, pitLap: mode.laps >= 3 ? 1 + Math.floor(Math.random() * (mode.laps - 1)) : -1, pit: 0, wait: 0, finish: null, box: null};
     race.bots.push(b); placeBot(b);
@@ -2946,6 +2966,11 @@ function setupRace(){
   placeAt(me.i, me.lat);
   race.lightsAt = performance.now() + 1500;
   race.goAt = race.lightsAt + 5000 + 600 + Math.random() * 1400;
+  if (net.live){
+    const g = gridPos(net.host ? 2 : 1);
+    addFriend({t: friendTeam(), k: 0, mate: false}, g.i, g.lat);
+    race.lightsAt = race.goAt = Infinity;                // ждём, пока загрузится второй
+  }
   st.frozen = true;
 }
 const playerProgress = () => (st.lap ? st.lap - 1 : 0) * T.total + T.DIST[st.idx] - (!st.passedMid && st.lap <= 1 && st.idx > T.N*.7 ? T.total : 0);
@@ -2955,6 +2980,7 @@ function standings(){
   return all.sort((a, b) => a.finish != null && b.finish != null ? b.laps - a.laps || a.finish - b.finish : a.finish != null ? -1 : b.finish != null ? 1 : b.d - a.d);
 }
 function updateBot(b, dt, now){
+  if (b.remote) return updateFriend(b, dt);
   if (!race.started){ placeBot(b); return; }
   const i = indexAt(b.d), W = T.W, lap = Math.floor(b.d / T.total) + 1;
   let target = race.profile[i] * b.skill * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
@@ -3007,6 +3033,7 @@ function updateBot(b, dt, now){
 function collide(){
   const f = {x: -Math.sin(st.yaw), z: -Math.cos(st.yaw)}, r = {x: -f.z, z: f.x};
   for (const b of race.bots){
+    if (b.remote) continue;                       // с другом не сталкиваемся: из-за задержки это было бы нечестно
     const p = b.group.position, dx = p.x - st.pos.x, dz = p.z - st.pos.z;
     if (dx*dx + dz*dz > 36 || Math.abs(p.y - st.pos.y) > 2) continue;
     const ahead = dx*f.x + dz*f.z, side = dx*r.x + dz*r.z;
@@ -3028,7 +3055,10 @@ function collide(){
 function updateRace(dt){
   playerPit(dt);
   updateCrews(dt);
-  if (!mode.laps) return;
+  if (!mode.laps){
+    for (const b of race.bots){ updateFriend(b, dt); if (b.hi){ b.hi.visible = b.group.position.distanceToSquared(camera.position) < 45**2; b.low.visible = !b.hi.visible; } }
+    return;
+  }
   const now = performance.now(), lamps = trackGroup.userData.lamps || [];
   if (!race.started){
     const lit = Math.max(0, Math.min(5, Math.floor((now - race.lightsAt) / 1000) + 1));
@@ -3118,7 +3148,7 @@ function updatePodium(dt){
 function showResults(){
   const all = standings(), me = all.findIndex(e => e.me) + 1;
   $('resTitle').textContent = `Финиш! Ты ${me}-й из ${all.length}`;
-  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n');
+  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n');
   $('results').style.display = 'flex';
   buildPodium(all.slice(0, 3));
 }
@@ -3401,29 +3431,39 @@ function openMenu(){ if (st.running && !st.out && st.finish == null){ pausedAt =
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = async () => {
+  if (net.live && !net.host) return netSay('Заезд запускает создатель комнаты — выбери команду и жди.');
+  if (net.live){
+    net.loaded = net.ready = false;
+    netSend({t: 'start', c: classId, tr: trackDef.id, m: mode.id, w: weatherMode.id, ti: TEAMS.indexOf(team)});
+  }
+  await runStart();
+  net.loaded = true; netGo();
+};
+async function runStart(){
   if ($('menu').classList.contains('busy')) return;
   $('menu').classList.add('busy');                 // пока грузится, выбор менять нельзя
   try { await startSession(); } finally { $('menu').classList.remove('busy'); $('go').disabled = false; }
-};
+}
 async function startSession(){
   offerResume(false);
+  const pair = () => [...new Set([team.name, friendTeam().name])];
   if (classId === 'gt3' && quality.cars > 0){
     startSound();
-    const names = mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
     await Promise.all([...names.map(loadGt3), loadGt3Player(team.name)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'lmp' && quality.cars > 0){
     startSound();
-    const names = mode.laps ? Object.keys(LMP_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps ? Object.keys(LMP_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
     await Promise.all([...names.map(loadLmp), loadLmpPlayer(team.name)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'f1'){                        // модели команд качаются перед заездом
     startSound();
-    const names = mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка болидов…'; $('go').disabled = true;
     await Promise.all(names.map(loadTeamCar));
     $('go').textContent = label; $('go').disabled = false;
@@ -3442,7 +3482,8 @@ async function startSession(){
   if (builtTrackId !== trackDef.id){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; }
   if (car){ scene.remove(car); freeObject(car); }
   car = buildCar(team, compound); scene.add(car);
-  placeAt((T.N - 12) % T.N, -3);
+  const side = net.live && !net.host ? 3 : -3;          // вдвоём стоим рядом, а не друг в друге
+  placeAt((T.N - 12) % T.N, side);
   st.cam = prefs.cam;
   centreHead();
   releaseAll();
@@ -3451,6 +3492,7 @@ async function startSession(){
   for (const l of trackGroup.userData.lamps || []) l.material.color.setHex(0x330000);
   drawMapBase(T); flashUntil = 0; resetFlags(); clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
+  else if (net.live) addFriend({t: friendTeam(), k: 0, mate: false}, (T.N - 12) % T.N, -side);
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
   $('menu').style.display = 'none';
@@ -3628,7 +3670,140 @@ function frame(now){
   showFps(now);
   requestAnimationFrame(frame);
 }
-window.F1 = {tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+// ======================= ОНЛАЙН С ДРУГОМ =======================
+// прямое соединение двух телефонов (WebRTC); бесплатный сервер PeerJS нужен только чтобы найти друг друга по коду
+const net = {peer: null, conn: null, live: false, host: false, friendTi: 0, state: null, ready: false, loaded: false};
+const netSay = text => { $('netStatus').textContent = text; };
+const netSend = m => { if (net.conn?.open) net.conn.send(m); };
+const num = (v, d = 0) => Number.isFinite(v) ? v : d;
+function peerLib(){
+  return window.Peer ? Promise.resolve() : new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = ok; sc.onerror = () => { sc.remove(); no(); }; document.head.appendChild(sc);
+  });
+}
+function netButtons(busy){
+  $('netHost').style.display = $('netJoin').style.display = $('netCode').style.display = busy ? 'none' : '';
+  $('netLeave').style.display = busy ? 'inline-block' : 'none';
+}
+function netClose(text){
+  const p = net.peer; net.peer = net.conn = null; net.live = net.host = false; net.state = null;
+  p?.destroy(); removeFriend(); netButtons(false); netSay(text);
+}
+function removeFriend(){
+  const b = race.bots.find(o => o.remote); if (!b) return;
+  scene.remove(b.group); freeObject(b.group); race.bots = race.bots.filter(o => o !== b);
+}
+function wire(conn){
+  net.conn = conn;
+  conn.on('open', () => {
+    net.live = true; netButtons(true); offerResume(false);
+    netSend({t: 'hello', ti: TEAMS.indexOf(team)});
+    netSay(net.host ? 'Друг подключился! Выбери класс, трассу, режим и жми «Поехали».' : 'Подключено! Выбери свою команду и жди: заезд запускает создатель комнаты.');
+  });
+  conn.on('data', m => { if (net.conn === conn && m && typeof m === 'object') netData(m); });
+  conn.on('close', () => { if (net.conn !== conn) return; flash('Друг отключился', '#ffd400'); netClose('Друг отключился.'); });
+}
+async function netOpen(host){
+  const code = $('netCode').value.trim().toUpperCase();
+  if (!host && !/^[A-Z2-9]{5}$/.test(code)) return netSay('Введи 5 символов кода, который показал друг.');
+  if (net.peer) return;
+  netSay('Подключаюсь…');
+  try { await peerLib(); } catch(e){ return netSay('Не получилось загрузить сеть. Проверь интернет.'); }
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const mine = Array.from(crypto.getRandomValues(new Uint8Array(5)), v => abc[v % abc.length]).join('');
+  const peer = net.peer = host ? new window.Peer('f1p-' + mine) : new window.Peer();
+  net.host = host; netButtons(true);
+  peer.on('open', () => {
+    if (net.peer !== peer) return;
+    if (host){ netSay(`Код комнаты: ${mine} — скажи его другу и жди.`); return; }
+    wire(peer.connect('f1p-' + code, {reliable: true}));
+    setTimeout(() => { if (net.peer === peer && !net.live) netClose('Не удалось соединиться. Проверь код или попробуйте другую сеть (Wi-Fi).'); }, 15000);
+  });
+  peer.on('connection', c => {
+    if (net.conn){ c.on('open', () => c.close()); return; }       // в комнате только двое
+    wire(c);
+  });
+  peer.on('error', e => {
+    if (net.peer !== peer) return;
+    if (e.type === 'peer-unavailable') netClose('Комнаты с таким кодом нет.');
+    else if (!net.live) netClose('Ошибка сети: ' + e.type);
+  });
+  peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) peer.reconnect(); });
+}
+$('netHost').onclick = () => netOpen(true);
+$('netJoin').onclick = () => netOpen(false);
+$('netLeave').onclick = () => netClose('Отключено.');
+$('teams').addEventListener('click', () => netSend({t: 'hello', ti: TEAMS.indexOf(team)}));
+
+const pickCard = (id, i) => $(id).children[i]?.click();
+async function netData(m){
+  if (m.t === 'hello') net.friendTi = Math.max(0, num(m.ti) | 0);
+  else if (m.t === 'ready'){ net.ready = true; netGo(); }
+  else if (m.t === 'go' && !net.host){
+    race.lightsAt = performance.now() + 1500; race.goAt = race.lightsAt + THREE.MathUtils.clamp(num(m.wait, 6000), 5000, 8000);
+  }
+  else if (m.t === 'start' && !net.host){
+    if ($('menu').classList.contains('busy')) return;
+    const myTeam = TEAMS.indexOf(team), c = CLASSES.findIndex(x => x.id === m.c);
+    if (c < 0) return;
+    if (CLASSES[c].id !== classId){ pickCard('classes', c); pickCard('teams', myTeam < TEAMS.length ? myTeam : 0); }
+    pickCard('tracks', TRACK_DEFS.findIndex(x => x.id === m.tr));
+    pickCard('modes', MODES.findIndex(x => x.id === m.m));
+    pickCard('weather', WEATHERS.findIndex(x => x.id === m.w));
+    net.friendTi = Math.max(0, num(m.ti) | 0);
+    netSend({t: 'hello', ti: TEAMS.indexOf(team)});
+    await runStart();
+    if (mode.laps) netSend({t: 'ready'});
+  }
+  else if (m.t === 's'){
+    net.state = {...m, at: performance.now()};
+    if (!net.host && Number.isFinite(m.wt)){ wx.target = THREE.MathUtils.clamp(m.wt, 0, 1); wx.nextAt = Infinity; }
+  }
+}
+function netGo(){                                   // старт, когда загрузились оба
+  if (!net.host || !net.loaded || !net.ready || !mode.laps) return;
+  net.loaded = net.ready = false;
+  const wait = 5600 + Math.random() * 1400;
+  netSend({t: 'go', wait});
+  race.lightsAt = performance.now() + 1500; race.goAt = race.lightsAt + wait;
+}
+function nameTag(text){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = 'rgba(20,90,220,.85)'; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#fff'; g.font = '800 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, depthWrite: false})); sp.scale.set(1.6, .4, 1); sp.position.y = 1.9;
+  return sp;
+}
+function friendTeam(){
+  const i = net.friendTi < TEAMS.length ? net.friendTi : 0, t = TEAMS[i];
+  return t === team ? {...t, num: t.num + 1} : {...t};
+}
+function addFriend(e, i, lat){
+  const {group, low, hi} = rivalMesh(e.t);
+  group.add(nameTag('ДРУГ')); scene.add(group);
+  const b = {...e, remote: true, group, low, hi, d: T.DIST[i] - (mode.laps ? T.total : 0), lat, v: 0, dmg: 0, pit: 0, finish: null, lapsDone: 0, box: null};
+  race.bots.push(b); b.i = i;
+  group.position.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat); group.position.y += bankAt(i, lat); group.rotation.set(0, yawAt(i), 0, 'YXZ');
+}
+function updateFriend(b, dt){
+  const m = net.state; if (!m) return;
+  const age = Math.min(.25, (performance.now() - m.at) / 1000), yaw = num(m.yaw), v = THREE.MathUtils.clamp(num(m.v), -30, 120);
+  const p = new THREE.Vector3(num(m.x) - Math.sin(yaw) * v * age, num(m.y), num(m.z) - Math.cos(yaw) * v * age);
+  if (b.group.position.distanceToSquared(p) > 400) b.group.position.copy(p); else b.group.position.lerp(p, Math.min(1, dt * 14));
+  const cur = b.group.rotation.y;
+  b.group.rotation.set(num(m.rx), cur + Math.atan2(Math.sin(yaw - cur), Math.cos(yaw - cur)) * Math.min(1, dt * 14), num(m.rz), 'YXZ');
+  b.v = Math.abs(v); b.d = num(m.d, b.d); b.lapsDone = num(m.laps);
+  if (b.finish == null && Number.isFinite(m.fin) && mode.laps){ b.finish = race.goAt + m.fin; race.flag = true; }
+}
+setInterval(() => {
+  if (!net.live || !car || !st.running) return;
+  netSend({t: 's', x: st.pos.x, y: st.pos.y, z: st.pos.z, yaw: st.yaw, rx: car.rotation.x, rz: car.rotation.z, v: st.speed,
+    d: playerProgress(), laps: st.lapsDone, fin: st.finish == null ? null : st.finish - race.goAt, wt: net.host ? wx.target : null});
+}, 50);
+
+window.F1 = {net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
