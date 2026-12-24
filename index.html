@@ -32,6 +32,8 @@
   .card small{opacity:.65}
   .sw{width:30px;height:30px;border-radius:7px;flex:none}
   .tm{width:44px;height:44px;flex:none}
+  #menu.busy > *{pointer-events:none}
+  #resume{display:none;flex:none;font-size:17px;font-weight:800;padding:10px 30px;border:0;border-radius:12px;background:#1f9a4c;color:#fff;cursor:pointer}
   #go{font-size:20px;font-weight:800;padding:12px 44px;border:0;border-radius:12px;background:#e10600;color:#fff;cursor:pointer;margin-top:4px}
   #results{position:fixed;left:0;right:0;bottom:0;max-height:46%;overflow:auto;padding:8px 0 14px;background:rgba(8,9,12,.82);display:none;flex-direction:column;align-items:center;gap:6px;z-index:5;touch-action:pan-y}
   #results h2{margin:0}
@@ -82,6 +84,10 @@
   @media (pointer:coarse){#tilt{display:block}}
   .zero{display:none !important}
   body.tilting .zero{display:inline-block !important}
+  /* вертикальный телефон: сообщения, кнопка возврата и флаг — под таблицей кругов, а не поверх неё */
+  body:not(.wide) #msg{top:215px;left:12px;transform:none;max-width:196px;font-size:14px}
+  body:not(.wide) #rescue{top:292px;left:12px;transform:none;font-size:14px;padding:10px 12px}
+  body:not(.wide) #flag{top:342px;left:12px;transform:none;font-size:12px;padding:6px 10px}
   body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
 </style>
 </head>
@@ -100,7 +106,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1356';
+const BUILD = '1224-1417';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -125,8 +131,9 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <h2>Команда</h2>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
+  <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1356</div>
+  <div class="credit">Версия 1224-1417</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -220,7 +227,7 @@ const LMP_COCKPIT = Object.fromEntries(Object.entries({
   'Peugeot':[-.145,.60,-.57,-.53,.038,.09], 'Cadillac':[-.16,.64,-.65,-.64,.053,.095], 'BMW':[-.145,.61,-.60,-.58,.031,.09],
 }).map(([name, [x, y, z, face, lift, w]]) => [name, {eye: [x, y + .25, z + .46], wheel: [x, y, z], screen: [x, y + lift, face, w], look: 3, onWheel: true}]));
 // скачанная модель для этой машины, если она есть
-const bodyModel = t => classId === 'gt3' ? GT3_GLB[t.name] : classId === 'lmp' ? LMP_CARS[t.name] : null;
+const bodyModel = t => quality.cars === 0 ? null : classId === 'gt3' ? GT3_GLB[t.name] : classId === 'lmp' ? LMP_CARS[t.name] : null;
 // подробные GT3 для машины игрока: салон и руль в хорошем качестве
 const GT3_PLAYER = {}, gt3PAsked = {};
 function loadGt3Player(name){
@@ -406,6 +413,7 @@ const PILOTS = {
   31:['OCON',0xff2e88,0x2244cc], 87:['BEARMAN',0x7a1fd1,0xffffff], 27:['HULKENBERG',0x39ff6a,0x111111], 5:['BORTOLETO',0x1fae4b,0xffe21f],
 };
 const pilot = t => PILOTS[t.num] || ['', t.a, t.s];
+const who_ = e => (isGt() ? '' : pilot(e)[0]) || e.name;      // в GT фамилий нет: пишем команду
 // шлем: купол, полосы цвета пилота, визор и фамилия
 function helmet(t, r = .14){
   const [name, c1, c2] = pilot(t), g = new THREE.Group();
@@ -1039,7 +1047,7 @@ function renderTrack(T){
     buildBank(model, T);
     if (!model.userData.slabs){ dropSlabs(model, T); model.userData.slabs = true; }
     const m = model.clone(true);
-    m.traverse(o => { if (!o.isMesh) return; o.receiveShadow = /^(road|asph)/.test(o.material.name); if (o.receiveShadow){ o.material.map = null; o.material.roughness = .95; o.material.userData.tint = .018; o.material.color.setScalar(.018); o.material.needsUpdate = true; } if (o.material.name === 'roada') G.userData.road = o.material; });
+    m.traverse(o => { if (!o.isMesh) return; o.receiveShadow = /^(road|asph)/.test(o.material.name); if (o.receiveShadow){ o.material.map = null; o.material.roughness = .95; o.material.userData.tint = .018; o.material.color.setScalar(.018); o.material.needsUpdate = true; (G.userData.wet ||= new Set()).add(o.material); } if (o.material.name === 'roada') G.userData.road = o.material; });
     G.add(m);
   }
   G.userData.road ||= new THREE.MeshStandardMaterial({map: asphaltTexture(), roughness: 0.92});
@@ -1115,7 +1123,7 @@ function renderTrack(T){
   }
   // старт: шахматная линия, решётка, светофор
   const frameAt = (i, lat = 0, dy = 0) => {
-    const o = new THREE.Object3D(); o.position.copy(off(i, lat, dy));
+    const o = new THREE.Object3D(); o.position.copy(off(i, lat, dy)); if (model) o.position.y += bankAt(i, lat, 0, T);
     o.rotation.y = Math.atan2(-T.DIR[i].x, -T.DIR[i].z); return o;
   };
   {
@@ -2021,7 +2029,9 @@ function resetCar(){ st.slip = 0; st.spinT = 0; placeAt(nearest(T, st.pos, st.id
 const keys = {}, touch = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (!st.running) return;
+  if (e.code === 'Escape' && $('settings').style.display === 'flex') return $('closeSet').click();
+  if (e.code === 'Escape' && !st.running && !e.repeat) return resumeSession();
+  if (!st.running || e.repeat) return;
   if (e.code === 'KeyE'){ press('drs'); if (inDRS(T, st.idx)) st.drs = !st.drs; }
   if (e.code === 'KeyR' && !st.frozen && !st.pit) resetCar();
   if (e.code === 'KeyC') st.cam = (st.cam+1) % 5;
@@ -2036,7 +2046,21 @@ function releaseAll(){
   document.querySelectorAll('.touch button.on').forEach(b => b.classList.remove('on'));
 }
 addEventListener('blur', releaseAll);
-document.addEventListener('visibilitychange', releaseAll);
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  releaseAll();
+  if (document.hidden){ hiddenAt = performance.now(); audio?.ctx.suspend?.(); return; }
+  audio?.ctx.resume?.();
+  if (!hiddenAt || !st.running) return;
+  const away = performance.now() - hiddenAt; hiddenAt = 0;      // пока приложение было свёрнуто, часы гонки стоят
+  shiftClocks(away);
+});
+function shiftClocks(away){
+  if (st.lapStart != null){ st.lapStart += away/1000; st.sectorStart += away/1000; }
+  race.lightsAt += away; race.goAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away;
+  for (const c of crews) c.busy += away;
+}
+addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
 document.querySelectorAll('.touch button').forEach(b => {
   const k = b.dataset.k;
   const on = e => { e.preventDefault(); touch[k] = true; b.classList.add('on');
@@ -2156,7 +2180,7 @@ function engineSound(gas, brk){
   set(A.turbo.frequency, E.turbo[0] + r*(E.turbo[1] - E.turbo[0]), .12); set(A.turboG.gain, gas ? E.turbo[2]*r*r*8 : 0, .15);
   set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
   const blip = now < (A.blip || 0);
-  const on = muted || !st.running ? 0 : (gas ? 1 : brk ? .95 : .7)*(now < A.shift ? .3 : blip ? 1.25 : 1);
+  const on = muted || !st.running || podium ? 0 : (gas ? 1 : brk ? .95 : .7)*(now < A.shift ? .3 : blip ? 1.25 : 1);
   const useV8 = classId === 'f1' || classId === 'gt3' || classId === 'gt4';
   const real = useV8 ? A.v8 : A.v12;      // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
@@ -2175,10 +2199,11 @@ function downshiftPop(A, now){
   g.gain.setValueAtTime(.35, now); g.gain.exponentialRampToValueAtTime(.001, now + .11);
   src.connect(f); f.connect(g); g.connect(A.ctx.destination); src.start(now, Math.random()*.5, .12);
 }
-function toggleSound(){ muted = !muted; try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
+const soundIcon = () => { document.querySelector('[data-k=snd]').textContent = muted ? '🔇' : '🔊'; };
+function toggleSound(){ muted = !muted; soundIcon(); try { localStorage.setItem('f1p_muted', muted ? '1' : '0'); } catch(e){} }
 
 // ======================= ФИЗИКА =======================
-const fmt = t => t == null ? '-:--.---' : `${Math.floor(t/60)}:${(t%60).toFixed(3).padStart(6, '0')}`;
+const fmt = t => { if (t == null) return '-:--.---'; const ms = Math.round(t*1000); return `${Math.floor(ms/60000)}:${(ms%60000/1000).toFixed(3).padStart(6, '0')}`; };
 let gearInfo = {gear: 'N', rpm: 0};
 
 const freshDmg = () => ({wing: 0, body: 0, rear: 0, axleF: 0, axleR: 0, side: 1});
@@ -2242,6 +2267,9 @@ function updateDebris(dt){
     if (p.rest) continue;
     p.v.y -= 16*dt; p.obj.position.addScaledVector(p.v, dt);
     p.obj.rotation.x += p.spin.x*dt; p.obj.rotation.y += p.spin.y*dt; p.obj.rotation.z += p.spin.z*dt;
+    p.i = nearest(T, p.obj.position, p.i ?? st.idx, 14);
+    const q = T.S[p.i], lat = (p.obj.position.x - q.x)*T.RIGHT[p.i].x + (p.obj.position.z - q.z)*T.RIGHT[p.i].z;
+    p.floor = q.y + bankAt(p.i, lat) + .08;
     if (p.obj.position.y < p.floor && p.v.y < 0){
       p.obj.position.y = p.floor; p.v.y *= -.35; p.v.x *= .6; p.v.z *= .6; p.spin.multiplyScalar(.5);
       if (p.v.length() < 1.5){ p.rest = true; p.obj.rotation.x = p.obj.rotation.z = 0; }
@@ -2324,7 +2352,7 @@ function step(dt){
     else acc -= 4;                                                  // задний ход
   }
   // ERS: держишь кнопку — добавка мощности; заряжается при торможении и накате
-  const ers = (keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.ers) && gas && st.ers > 0 && v > 3 && !st.frozen && !st.pit && !isGt();
+  const ers = (keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.ers) && gas && st.ers > 0 && v > 3 && !st.frozen && !st.pit && !st.loose && !isGt();
   st.ersOn = !!ers;
   if (ers){ acc += 3.8; st.ers = Math.max(0, st.ers - 0.11 * dt); }
   else if (brk && v > 15) st.ers = Math.min(1, st.ers + 0.16 * Math.min(1, v / 60) * dt);
@@ -2503,7 +2531,7 @@ function drawMapBase(T){
   g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6; g.beginPath();
   T.S.forEach((s, i) => { const [x, y] = mapTf(s); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.stroke();
   g.strokeStyle = '#2ecc40'; g.lineWidth = 6;
-  for (const [a, b] of T.DRS){ g.beginPath(); for (let i = a; i !== b; i = (i+1) % T.N){ const [x, y] = mapTf(T.S[i]); i === a ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  for (const [a, b] of isLmp ? [] : T.DRS){ g.beginPath(); for (let i = a; i !== b; i = (i+1) % T.N){ const [x, y] = mapTf(T.S[i]); i === a ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
   const [sx, sy] = mapTf(T.S[0]); g.fillStyle = '#fff'; g.fillRect(sx-5, sy-5, 10, 10);
 }
 // кнопка видна после аварии, при развороте и когда машина застряла вне асфальта
@@ -2511,16 +2539,16 @@ const RED_HIT = 30;      // такой удар (м/с в препятствие
 let yellowUntil = 0;
 const yellowFlag = (ms = 6000) => { yellowUntil = Math.max(yellowUntil, performance.now() + ms); };
 function retire(){
-  if (st.out) return;
+  if (st.out || st.finish != null) return;
   st.out = true; st.outAt = performance.now(); st.frozen = true; st.drs = false;
 }
 function resetFlags(){ yellowUntil = 0; st.out = st.outShown = false; st.frozen = false; $('flag').style.display = 'none'; }
 function showRetired(){
   st.outShown = true;
   const all = mode.laps ? standings().sort((a, b) => !!a.me - !!b.me) : [];
-  $('resTitle').textContent = 'Красный флаг · ты выбыл из гонки';
+  $('resTitle').textContent = mode.laps ? 'Красный флаг · ты выбыл из гонки' : 'Тяжёлая авария';
   $('resList').textContent = all.length
-    ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${(pilot(e)[0] || '').padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n')
+    ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n')
     : 'Машина разбита. Начни заново из меню.';
   $('results').style.display = 'flex';
 }
@@ -2529,7 +2557,7 @@ function showFlag(){
   if (!st.out && !st.pit && (st.loose || (st.surface !== 'asphalt' && Math.abs(st.speed) < 3 && st.lapStart != null))) yellowFlag(1500);
   const type = st.out ? 'red' : now < yellowUntil ? 'yellow' : '';
   el.className = type; el.style.display = type ? 'block' : 'none';
-  if (type) el.textContent = type === 'red' ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
+  if (type) el.textContent = type === 'red' ? (mode.laps ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'КРАСНЫЙ ФЛАГ · заезд остановлен') : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
   if (st.out && !st.outShown && now - st.outAt > 3500) showRetired();
 }
 function showRescue(){
@@ -2549,15 +2577,15 @@ function hud(){
   $('kmh').textContent = kmh;
   $('gear').textContent = gearInfo.gear;
   $('rpm').style.width = (gearInfo.rpm * 100).toFixed(0) + '%';
-  const now = performance.now() / 1000, cur = st.lapStart != null ? now - st.lapStart : null;
+  const now = performance.now() / 1000, cur = st.lapStart != null ? (st.out ? st.outAt/1000 : now) - st.lapStart : null;
   const sec = i => st.sectors[i] != null ? st.sectors[i].toFixed(3) : '--.---';
   if (mode.laps){
     const all = standings(), pos = all.findIndex(e => e.me) + 1, mate = all.findIndex(e => e.mate) + 1;
-    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${pilot(e)[0]} #${e.num}`).join('\n');
+    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\nНапарник: ${mate}-й\n\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${who_(e)} #${e.num}`).join('\n');
   } else $('lap').textContent = `${trackDef.name} · ${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`;
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
   $('info').textContent = `${wx.w > .6 ? 'Ливень' : wx.w > .1 ? 'Дождь' : 'Сухо'} · шины ${Math.round(st.tempF)}°/${Math.round(st.tempR)}°${isGt() ? '' : '\nERS ' + Math.round(st.ers * 100) + '%'}${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
-  $('drs').style.background = st.drs ? 'rgba(0,190,80,.9)' : inDRS(T, st.idx) ? 'rgba(200,160,0,.9)' : '';
+  $('drs').style.background = document.querySelector('[data-k=drs]').style.background = st.drs ? 'rgba(0,190,80,.9)' : inDRS(T, st.idx) ? 'rgba(200,160,0,.9)' : '';
   if (performance.now() > flashUntil){
     if (st.lapStart == null && !mode.laps){ const m = $('msg'); m.textContent = 'Разгонный круг: пересеки линию старта'; m.style.color = '#fff'; m.style.display = 'block'; }
     else $('msg').style.display = 'none';
@@ -2653,7 +2681,7 @@ function buildPits(){
   // линии начала и конца ограничения и знаки «80»
   for (const i of [(T.N - PIT.from + 14) % T.N, (T.N + PIT.ahead - 4) % T.N]){
     const line = new THREE.Mesh(new THREE.PlaneGeometry(12.6, .6), white);
-    line.position.copy(trackPoint(i, T.W/2 + 12)); line.position.y += .04; line.rotation.set(-Math.PI/2, yawAt(i), 0, 'YXZ'); pitGroup.add(line);
+    line.position.copy(trackPoint(i, T.W/2 + 12)); line.position.y += own ? .1 : .04; line.rotation.set(-Math.PI/2, yawAt(i), 0, 'YXZ'); pitGroup.add(line);
     for (const lat of [T.W/2 + 6, T.W/2 + 18.4]){
       const sign = speedSign(); sign.position.copy(trackPoint(i, lat)); sign.position.y += 1.9; sign.rotation.y = yawAt(i); pitGroup.add(sign);
     }
@@ -2662,7 +2690,7 @@ function buildPits(){
     const i = boxIndex(k), box = new THREE.Group();
     box.position.copy(trackPoint(i, boxLat())); box.rotation.y = yawAt(i);
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 8), new THREE.MeshStandardMaterial({color: t.p, roughness: .8}));
-    pad.rotation.x = -Math.PI/2; pad.position.y = .03; box.add(pad);
+    pad.rotation.x = -Math.PI/2; pad.position.y = trackGroup?.userData.model ? .09 : .03; box.add(pad);
     const sign = textPlane(t.name.toUpperCase(), 6, .9, '#ffffff', hex(t.p));
     sign.position.set(4.2, 2.7, 0); sign.rotation.y = -Math.PI/2; box.add(sign);
     const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.3, .12), new THREE.MeshStandardMaterial({color: 0x222226})); post.position.set(4.25, 1.15, 0); box.add(post);
@@ -2701,7 +2729,7 @@ function playerPit(dt){
   if (!inPitRange(st.idx)){ st.served = false; }
   if (!st.pit){
     if (!st.served && st.speed > 0 && inPitRange(st.idx) && st.lat > T.W/2 + 5 && rel(st.idx) >= rel(bi) - 8 && rel(st.idx) <= rel(bi) - 2)
-      st.pit = {phase: 'in', t: 0, from: st.pos.clone(), yaw: st.yaw};
+      { st.pit = {phase: 'in', t: 0, from: st.pos.clone(), yaw: st.yaw}; st.loose = st.air = null; st.slip = st.spinT = 0; }
     return;
   }
   const p = st.pit, box = trackPoint(bi, boxLat()), trackYaw = yawAt(bi);
@@ -2769,7 +2797,7 @@ function lowCar(t){
   const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({vertexColors: true, roughness: .4, metalness: .2}));
   g.add(m);
   const wing = new THREE.Mesh(new THREE.BoxGeometry(1.9, .08, .5), new THREE.MeshStandardMaterial({color: t.s, roughness: .4}));
-  wing.position.set(0, .14, -3.05); g.add(wing); g.userData.wing = wing; return g;
+  wing.position.set(0, .14, -3.05); if (isLmp){ wing.position.set(0, .22, -2.12); wing.scale.set(.95, 1, .6); } g.add(wing); g.userData.wing = wing; return g;
 }
 function hurtBot(b, impact){
   const now = performance.now();
@@ -2792,7 +2820,8 @@ function repairBot(b){
 function speedProfile(){
   const N = T.N, v = T.S.map((_, i) => {
     const k = Math.abs(T.CURV[i]);
-    return Math.min(88, k > .0043 ? Math.sqrt(17 / (k - .0042)) : 88, 1.2 / Math.max(k, 1e-4));
+    const top = 88 * Math.cbrt(PHYS.engine / 1500), aero = PHYS.gripAero;      // темп соперников зависит от класса
+    return Math.min(top, k > aero + .0001 ? Math.sqrt(17 / (k - aero)) : top, 1.2 / Math.max(k, 1e-4));
   });
   for (let pass = 0; pass < 2; pass++) for (let i = N-1; i >= 0; i--){
     const ds = (i === N-1 ? T.total - T.DIST[i] : T.DIST[i+1] - T.DIST[i]);
@@ -2811,7 +2840,7 @@ function placeBot(b){
   const p = b.group.position.copy(T.S[i]).lerp(T.S[j], t).addScaledVector(T.RIGHT[i], b.lat); p.y += bankAt(i, b.lat, t);
   if (b.box) p.y = b.box.y;
   const ya = yawAt(i), yb = yawAt(j);
-  b.group.rotation.set(Math.atan2(T.S[j].y - T.S[i].y, Math.hypot(T.S[j].x - T.S[i].x, T.S[j].z - T.S[i].z)), ya + Math.atan2(Math.sin(yb-ya), Math.cos(yb-ya)) * t, 0, 'YXZ');
+  b.group.rotation.set(Math.atan2(T.S[j].y - T.S[i].y, Math.hypot(T.S[j].x - T.S[i].x, T.S[j].z - T.S[i].z)), ya + Math.atan2(Math.sin(yb-ya), Math.cos(yb-ya)) * t, Math.atan((bankAt(i, b.lat + 1, t) - bankAt(i, b.lat - 1, t)) / 2), 'YXZ');
   b.i = i;
 }
 // освобождаем память видеокарты: иначе после нескольких гонок телефон вылетает
@@ -2825,7 +2854,7 @@ function freeObject(root){
 function clearBots(){ for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
 function setupRace(){
   clearBots();
-  race.started = false; race.over = false; race.profile = speedProfile();
+  race.started = false; race.over = false; race.flag = false; race.profile = speedProfile();
   const list = [];
   TEAMS.forEach((t, k) => { for (const n of [0, 1]) if (!(t === team && n === 0)) list.push({t: {...t, num: n ? (isGt() ? t.num + 1 : classId === 'lmp' && t.name === 'Ferrari' ? 51 : SECOND_NUM[t.name]) : t.num}, k, mate: t === team}); });
   list.sort(() => Math.random() - .5);
@@ -2871,9 +2900,9 @@ function setupRace(){
 }
 const playerProgress = () => (st.lap ? st.lap - 1 : 0) * T.total + T.DIST[st.idx] - (!st.passedMid && st.lap <= 1 && st.idx > T.N*.7 ? T.total : 0);
 function standings(){
-  const all = race.bots.map(b => ({name: b.t.name, num: b.t.num, mate: b.mate, me: false, finish: b.finish, d: b.d, bot: b}));
-  all.push({name: team.name, num: team.num, me: true, finish: st.finish, d: playerProgress()});
-  return all.sort((a, b) => a.finish != null && b.finish != null ? a.finish - b.finish : a.finish != null ? -1 : b.finish != null ? 1 : b.d - a.d);
+  const all = race.bots.map(b => ({name: b.t.name, num: b.t.num, mate: b.mate, me: false, finish: b.finish, laps: b.lapsDone, d: b.d, bot: b}));
+  all.push({name: team.name, num: team.num, me: true, finish: st.finish, laps: st.lapsDone, d: playerProgress()});
+  return all.sort((a, b) => a.finish != null && b.finish != null ? b.laps - a.laps || a.finish - b.finish : a.finish != null ? -1 : b.finish != null ? 1 : b.d - a.d);
 }
 function updateBot(b, dt, now){
   if (!race.started){ placeBot(b); return; }
@@ -2881,13 +2910,15 @@ function updateBot(b, dt, now){
   let target = race.profile[i] * b.skill * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
   if (st.out) target = 0; else if (now < yellowUntil) target *= .6;
   // пит-стоп соперника
-  if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && rel(i) >= -PIT.from - 20 && rel(i) < -PIT.from + 10) b.pit = 1;
+  if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && rel(i) >= -PIT.from - 40 && rel(i) < -PIT.from - 4) b.pit = 1;
   if (b.pit){
     const bi = boxIndex(b.k), ahead = (((T.DIST[bi] - b.d) % T.total) + T.total) % T.total, toBox = ahead > T.total/2 ? ahead - T.total : ahead;
     wantLat = b.pit === 1 && toBox < 26 && toBox > -4 ? boxLat() : laneLat();
     if (inPitRange(i)) target = Math.min(target, PIT.limit);
     if (b.pit === 1){
       target = Math.min(target, Math.max(3, toBox * .9));
+      const busy = (b.mate && st.pit) || race.bots.some(o => o !== b && o.k === b.k && o.pit === 2);
+      if (busy && toBox > 0) target = Math.min(target, Math.max(0, (toBox - 9) * .9));
       if (toBox < 1.2 && toBox > -6){ b.pit = 2; b.wait = 2.6 + Math.random() * .8 + (b.dmg > .15 ? 2 : 0); b.lat = boxLat(); b.v = 0; crews[b.k].busy = now + b.wait * 1000; }
     } else if (b.pit === 2){
       b.wait -= dt; b.v = 0; placeBot(b);
@@ -2898,7 +2929,7 @@ function updateBot(b, dt, now){
   }
   // обгон: смотрим, кто впереди
   if (!b.pit){
-    const others = race.bots.filter(o => o !== b && !o.pit).concat({d: playerProgress(), lat: st.lat || 0, v: Math.abs(st.speed)});
+    const others = race.bots.filter(o => o !== b && !o.pit).concat(st.finish == null && !st.pit ? {d: playerProgress(), lat: st.lat || 0, v: Math.abs(st.speed)} : []);
     for (const o of others){
       let gap = ((o.d - b.d) % T.total + T.total) % T.total;
       if (gap > 0 && gap < 6 + b.v * .25 && Math.abs(o.lat - b.lat) < 2.4){
@@ -2912,11 +2943,14 @@ function updateBot(b, dt, now){
     }
     if (now < b.passUntil) wantLat = b.passLat;
   }
-  const acc = Math.min(10, 1250 / (b.v + 20)) - .00165 * b.v * b.v;
+  const acc = Math.min(PHYS.traction / 1.2, PHYS.engine / 1.2 / (b.v + 20)) - PHYS.drag * b.v * b.v;
   b.v = target > b.v ? Math.min(target, b.v + acc * dt) : Math.max(target, b.v - 34 * dt);
   b.lat += THREE.MathUtils.clamp(wantLat - b.lat, -1, 1) * Math.min(1, dt * (b.pit ? 6 : 2.2));
   b.d += b.v * dt;
-  if (b.finish == null && b.d >= mode.laps * T.total) b.finish = now;
+  // клетчатый флаг: после финиша лидера круговые финишируют на ближайшей черте
+  const done = Math.floor(b.d / T.total);
+  if (b.finish == null && race.flag && b.mark === undefined) b.mark = done;
+  if (b.finish == null && (b.d >= mode.laps * T.total || (race.flag && done > b.mark && done > 0))){ b.finish = now; b.lapsDone = Math.min(mode.laps, done); race.flag = true; }
   if (b.finish != null) b.home = 5;
   placeBot(b);
 }
@@ -2957,7 +2991,7 @@ function updateRace(dt){
     }
   }
   for (const b of race.bots) updateBot(b, dt, now);
-  if (race.started) collide();
+  if (race.started && st.finish == null) collide();
   // подробные модели — только у трёх ближайших, остальные упрощённые
   const near = race.bots.map(b => [b.group.position.distanceToSquared(camera.position), b]).sort((a, b) => a[0] - b[0]);
   near.forEach(([d2, b], n) => {
@@ -2966,9 +3000,11 @@ function updateRace(dt){
     if (close) for (const w of b.hi.userData.wheels) w.spin.rotation.x -= b.v * dt / .36;
   });
   // финиш
-  const leaderDone = race.bots.some(b => b.finish != null);
+  const leaderDone = race.flag;
   if (race.started && !st.out && st.finish == null && (st.lap > mode.laps || (leaderDone && st.lap > (st.lapAtLeader ??= st.lap)))){
-    st.finish = now; showResults();
+    st.finish = now; st.lapsDone = Math.min(mode.laps, st.lap - 1); race.flag = true;
+    st.frozen = true; st.speed = 0; st.drs = false;              // 8: после финиша машина стоит и ничего не бьёт
+    showResults();
   }
 }
 let podium = null;
@@ -2981,7 +3017,7 @@ function clearPodium(){
 function buildPodium(top){
   clearPodium();
   const group = new THREE.Group(), i = 2;
-  group.position.copy(T.S[i]); group.rotation.y = yawAt(i);        // +Z смотрит назад, на камеру
+  group.position.copy(T.S[i]); group.position.y += bankAt(i, 0); group.rotation.y = yawAt(i);        // +Z смотрит назад, на камеру
   const white = new THREE.MeshStandardMaterial({color: 0xf0f0f2, roughness: .5});
   const spots = [[0, 1.3, 0xffd700], [-2.3, .9, 0xc9ced3], [2.3, .6, 0xcd7f32]];
   top.forEach((e, n) => {
@@ -2994,7 +3030,7 @@ function buildPodium(top){
     const cup = new THREE.Group(); cup.position.set(x + .58, h + 1.98, .05); group.add(cup);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.19, .07, .3, 16, 1, true), gold); gold.side = THREE.DoubleSide; bowl.position.y = .22; cup.add(bowl);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .1, .16, 10), gold); cup.add(stem);
-    const name = textPlane(`${pilot(who)[0]} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
+    const name = textPlane(`${who_(who)} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
   });
   const back = new THREE.Mesh(new THREE.BoxGeometry(9, 4.6, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
   back.position.set(0, 2.3, -1.3); group.add(back);
@@ -3032,7 +3068,7 @@ function updatePodium(dt){
 function showResults(){
   const all = standings(), me = all.findIndex(e => e.me) + 1;
   $('resTitle').textContent = `Финиш! Ты ${me}-й из ${all.length}`;
-  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${(pilot(e)[0] || '').padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n');
+  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.mate ? '  (напарник)' : ''}`).join('\n');
   $('results').style.display = 'flex';
   buildPodium(all.slice(0, 3));
 }
@@ -3066,7 +3102,7 @@ function updateWeather(dt){
   if (weatherMode.id === 'auto' && now > wx.nextAt){
     const next = wx.target > 0 ? (Math.random() < .6 ? 0 : (wx.target < 1 ? 1 : .5)) : (Math.random() < .5 ? .5 : 1);
     wx.target = next; wx.nextAt = now + 45000 + Math.random()*60000;
-    flash(next === 0 ? 'Дождь заканчивается, трасса сохнет' : next < 1 ? 'Начинается лёгкий дождь: пригодятся промежуточные' : 'Ливень! Пора на дождевые шины', '#8fd3ff');
+    flash(next === 0 ? 'Дождь заканчивается, трасса сохнет' : next < 1 ? (wx.w > .6 ? 'Дождь слабеет: пригодятся промежуточные' : 'Начинается лёгкий дождь: пригодятся промежуточные') : 'Ливень! Пора на дождевые шины', '#8fd3ff');
   }
   wx.w += THREE.MathUtils.clamp(wx.target - wx.w, -dt*.06, dt*.09);
   applyWeather();
@@ -3091,7 +3127,7 @@ function applyWeather(){
   }
   if (wx.daySky) scene.background = w > .3 ? wx.greySky : wx.daySky;
   const road = trackGroup?.userData.road;
-  if (road){ road.roughness = .92 - .55*w; road.metalness = .08*w; road.color.setScalar((road.userData.tint || 1) * (1 - .12*w)); }
+  for (const m of new Set([...(road ? [road] : []), ...(trackGroup?.userData.wet || [])])){ m.roughness = .92 - .55*w; m.metalness = .08*w; m.color.setScalar((m.userData.tint || 1) * (1 - .12*w)); }
 }
 
 // ======================= РУЛЬ: ДИСПЛЕЙ И КНОПКИ =======================
@@ -3154,8 +3190,8 @@ function updateWheel(){
     text(Math.round(temp[i]) + '°', x + 29, y + 15, 19);
     text(Math.round((1 - st.wear)*100) + '%', x + 29, y + 34, 15);
   });
-  g.fillStyle = '#222833'; g.fillRect(8, 130, 240, 10);
-  g.fillStyle = st.ersOn ? '#fff' : '#ffd400'; g.fillRect(8, 130, 240*st.ers, 10);
+  if (!isGt()){ g.fillStyle = '#222833'; g.fillRect(8, 130, 240, 10);
+  g.fillStyle = st.ersOn ? '#fff' : '#ffd400'; g.fillRect(8, 130, 240*st.ers, 10); }
   if (st.drs) text('DRS', 128, 121, 15, '#2ecc40');
   dash.tex.needsUpdate = true;
 }
@@ -3226,6 +3262,7 @@ function applyQuality(){
 }
 const prefs = {cam: 0, sens: 26, fps: false, line: true};
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('f1p_prefs'))); muted = localStorage.getItem('f1p_muted') === '1'; } catch(e){}
+soundIcon();
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
 let worldDirty = false;                       // деревья, небо и фактура видны только после пересборки трассы
 function setQuality(changes){
@@ -3244,7 +3281,7 @@ const GFX_ROWS = [
   ['Свечение', 'bloom', onOff],
 ];
 const GAME_ROWS = [
-  ['Звук', () => !muted, v => { muted = !v; store('f1p_muted', muted ? '1' : '0'); }, onOff],
+  ['Звук', () => !muted, v => { muted = !v; store('f1p_muted', muted ? '1' : '0'); soundIcon(); }, onOff],
   ['Камера на старте', () => prefs.cam, v => prefs.cam = v, [['Сзади', 0], ['Кокпит', 1], ['Дальняя', 2], ['Крыло', 3]]],
   ['Чувствительность наклона', () => prefs.sens, v => prefs.sens = v, [['Низкая', 36], ['Средняя', 26], ['Высокая', 17]]],
   ['Траектория на трассе', () => prefs.line, v => prefs.line = v, onOff],
@@ -3269,7 +3306,9 @@ function renderSettings(){
 $('openSet').onclick = () => { renderSettings(); $('settings').style.display = 'flex'; };
 $('closeSet').onclick = () => {
   $('settings').style.display = 'none';
-  if (worldDirty){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; worldDirty = false; }
+  if (worldDirty){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; worldDirty = false;
+    offerResume(false); if (pitGroup){ scene.remove(pitGroup); freeObject(pitGroup); pitGroup = null; crews = []; }
+    clearBots(); clearDebris(); if (car){ scene.remove(car); freeObject(car); car = null; } }
 };
 let fpsCount = 0, fpsSince = performance.now();
 function showFps(now){
@@ -3298,11 +3337,27 @@ cards($('classes'), CLASSES, c => `<span>${c.name}<br><small>${c.sub}</small></s
   teamCards();
 }, 0);
 
-function openMenu(){ releaseAll(); st.running = false; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
+let pausedAt = 0;
+const offerResume = on => { $('resume').style.display = on ? 'block' : 'none'; };
+function resumeSession(){
+  if ($('resume').style.display !== 'block') return;
+  shiftClocks(performance.now() - pausedAt); releaseAll(); offerResume(false);
+  st.running = true; $('menu').style.display = 'none';
+}
+$('resume').onclick = resumeSession;
+$('menu').addEventListener('click', e => { if (e.target.closest('.card')) offerResume(false); }, true);   // выбрал другое — это уже новый заезд
+function openMenu(){ if (st.running && !st.out && st.finish == null){ pausedAt = performance.now(); offerResume(true); $('menu').scrollTop = 0; } else offerResume(false);
+  releaseAll(); st.running = false; wx.drops.visible = false; if (scene.fog){ scene.fog.near = 500; scene.fog.far = 3200; } if (wx.daySky) scene.background = wx.daySky; $('menu').style.display = 'flex'; $('results').style.display = 'none'; clearPodium(); }
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = async () => {
-  if (classId === 'gt3'){
+  if ($('menu').classList.contains('busy')) return;
+  $('menu').classList.add('busy');                 // пока грузится, выбор менять нельзя
+  try { await startSession(); } finally { $('menu').classList.remove('busy'); $('go').disabled = false; }
+};
+async function startSession(){
+  offerResume(false);
+  if (classId === 'gt3' && quality.cars > 0){
     startSound();
     const names = mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
@@ -3332,21 +3387,24 @@ $('go').onclick = async () => {
     const label = $('go').textContent; $('go').textContent = 'Загрузка трассы…'; $('go').disabled = true;
     await loadTrackModel(trackDef);
     $('go').textContent = label; $('go').disabled = false; builtTrackId = null;
+    if (!TRACK_GLB[trackDef.id]) setTimeout(() => flash('3D-модель трассы не загрузилась: пока простая', '#ffd400'), 100);
   }
   if (builtTrackId !== trackDef.id){ T = buildTrack(trackDef); renderTrack(T); builtTrackId = trackDef.id; }
   if (car){ scene.remove(car); freeObject(car); }
   car = buildCar(team, compound); scene.add(car);
   placeAt((T.N - 12) % T.N, -3);
   st.cam = prefs.cam;
+  centreHead();
   releaseAll();
-  Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: freshDmg(), loose: null, air: null, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
+  Object.assign(st, {slip: 0, spinT: 0, steer: 0, ersOn: false, dive: 0, brakeHeat: 0, flameT: 0, speed: 0, tempF: 82, tempR: 82, press: null, ers: 1, dmg: freshDmg(), loose: null, air: null, hitUntil: 0, pit: null, served: false, lift: 0, frozen: false, finish: null, lapsDone: 0, crashAt: -1e9, warnAt: 0, wig: 0, prevGas: false, surface: 'asphalt', lat: 0, lapAtLeader: undefined, nextTyre: compound, wear: 0, lap: 0, lapStart: null, last: null, passedMid: false, sector: 0, sectors: [], bestSectors: [], drs: false, running: true});
   try { st.best = parseFloat(localStorage.getItem(bestKey())) || null; } catch(e){ st.best = null; }
-  resetFlags(); clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
+  for (const l of trackGroup.userData.lamps || []) l.material.color.setHex(0x330000);
+  drawMapBase(T); flashUntil = 0; resetFlags(); clearPodium(); clearDebris(); buildPits(); clearBots(); $('results').style.display = 'none';
   if (mode.laps) setupRace();
   resetWeather();
   camPos.copy(st.pos).addScaledVector(new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), -6.8).add(new THREE.Vector3(0, 2.1, 0));
   $('menu').style.display = 'none';
-};
+}
 
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg){ tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
@@ -3423,7 +3481,8 @@ async function startTilt(){
   setTimeout(() => {
     if (tilt.seen) return;
     try {
-      if (tg?.DeviceOrientation){
+      if (tg?.DeviceOrientation && !tilt.tg){
+        tilt.tg = true;
         tg.onEvent('deviceOrientationChanged', () => onOrient(THREE.MathUtils.radToDeg(tg.DeviceOrientation.beta), THREE.MathUtils.radToDeg(tg.DeviceOrientation.gamma)));
         tg.DeviceOrientation.start({refresh_rate: 40});
       }
@@ -3483,9 +3542,9 @@ function frame(now){
       camPos.copy(camera.position);
     }
     else if (st.cam === 1){                                       // из кокпита
-      fwd.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw));
-      camera.position.copy(st.pos).addScaledVector(fwd, -0.05).add(new THREE.Vector3(0, isLmp ? 1.02 : 1.07, 0));
-      camera.lookAt(st.pos.clone().addScaledVector(fwd, 20).add(new THREE.Vector3(0, isLmp ? -1.6 : -2.3, 0)));
+      car.updateMatrixWorld(true);                                // взгляд наклоняется вместе с машиной: на подъёмах видно дорогу
+      camera.position.copy(car.localToWorld(new THREE.Vector3(0, isLmp ? 1.02 : 1.07, .05)));
+      camera.lookAt(car.localToWorld(new THREE.Vector3(0, isLmp ? -1.6 : -2.3, -19.95)));
       camPos.copy(camera.position);
     } else {
       const back = st.cam === 2 ? 11 : 6.8, up = st.cam === 2 ? 3.6 : 2.1;
@@ -3493,6 +3552,12 @@ function frame(now){
       camPos.lerp(target, 1 - Math.exp(-dt * 10));
       camera.position.copy(camPos);
       camera.lookAt(st.pos.clone().addScaledVector(fwd, 5).add(new THREE.Vector3(0, 0.9, 0)));
+    }
+    if (st.cam === 4 || st.cam === 0 || st.cam === 2){          // не ниже земли под камерой
+      const ci = nearest(T, camera.position, st.idx, 14), q = T.S[ci];
+      const lat = (camera.position.x - q.x)*T.RIGHT[ci].x + (camera.position.z - q.z)*T.RIGHT[ci].z;
+      const floor = q.y + bankAt(ci, lat) + .6;
+      if (camera.position.y < floor){ camera.position.y = floor; camera.lookAt(st.pos.x, st.pos.y + .7, st.pos.z); }
     }
     camera.fov = 66 + Math.min(av / 90, 1) * 10 + (isLmp && st.cam === 1 && camera.aspect < .8 ? 14 : 0);
     if (st.cam === 1){                                            // поворот головы поверх взгляда вперёд
