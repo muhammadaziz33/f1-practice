@@ -100,7 +100,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-1146';
+const BUILD = '1224-1203';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -126,7 +126,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="grid" id="teams"></div>
   <button id="openSet">⚙ Настройки</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-1146</div>
+  <div class="credit">Версия 1224-1203</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Racing Bulls: «Racing Bulls 2026», ktototam9, Sketchfab, CC BY 4.0 (уменьшена)</div>
   <div class="credit">Прототипы (Sketchfab, CC BY 4.0, уменьшены): Ferrari 499P, Cadillac V-Series.R, Audi R18 (перекрашен) — Tyler_Dave; Porsche 919 Evo — LMP12; Peugeot 9X8 — sohyalebret; BMW M Hybrid V8 — heynic; Toyota GR010 — MattDoesBlender</div>
@@ -203,7 +203,7 @@ const LMP_FILES = {'Toyota':'toyota', 'Ferrari':'ferrari', 'Porsche':'porsche', 
 const LMP_CARS = {}, lmpAsked = {};
 function loadLmp(name){
   const f = LMP_FILES[name]; if (!f) return Promise.resolve(null);
-  return lmpAsked[name] ||= new Promise(done => carLoader.load(`lmp_${f}.glb?v=4`, g => { LMP_CARS[name] = g.scene; done(g.scene); }, undefined,
+  return lmpAsked[name] ||= new Promise(done => carLoader.load(`lmp_${f}.glb?v=5`, g => { LMP_CARS[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); delete lmpAsked[name]; done(null); }));
 }
 // скачанная модель для этой машины, если она есть
