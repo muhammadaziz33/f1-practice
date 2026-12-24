@@ -123,6 +123,7 @@
   .sw.logo{width:44px;height:36px;background:#2a2c36;border-bottom:3px solid;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .sw.logo img{max-width:40px;max-height:30px}
   @media (pointer:fine) and (max-height:520px){#map{width:96px;height:96px}#info{bottom:134px;font-size:11px;line-height:1.3}}
+  .tlogo{height:14px;max-width:26px;object-fit:contain;vertical-align:-2px;margin-right:4px}
 </style>
 </head>
 <body>
@@ -140,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1224-2329';
+const BUILD = '1224-2344';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -178,7 +179,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1224-2329</div>
+  <div class="credit">Версия 1224-2344</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
   <div class="credit">Руль на экране: «McLaren Formula 1 Steering Wheel», dhimasdc9, Sketchfab, CC BY 4.0 (картинка из модели)</div>
@@ -1041,6 +1042,27 @@ function skyTexture(top, bottom){
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
+// ======================= ЛОГОТИПЫ КОМАНД =======================
+const LOGOS = {'Ferrari':'ferrari', 'Red Bull':'redbull', 'McLaren':'mclaren', 'Mercedes':'mercedes', 'Mercedes-AMG':'mercedes', 'Aston Martin':'aston',
+  'Racing Bulls':'rbulls', 'Audi':'audi', 'Cadillac':'cadillac', 'Williams':'williams', 'Haas':'haas', 'Alpine':'alpine',
+  'Porsche':'porsche', 'BMW':'bmw', 'Lamborghini':'lamborghini', 'Peugeot':'peugeot', 'Toyota':'toyota',
+  'Красные':'porsche', 'Синие':'porsche', 'Жёлтые':'porsche', 'Зелёные':'porsche', 'Белые':'porsche', 'Чёрные':'porsche'};   // кубок: все машины Porsche
+const logoUrl = name => LOGOS[name] ? `logo_${LOGOS[name]}.png?v=1` : '';
+const logoTag = name => LOGOS[name] ? `<img class="tlogo" src="${logoUrl(name)}" alt="">` : '';
+const escHtml = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;'}[c]));
+const withLogos = text => escHtml(text).replace(new RegExp('(' + Object.keys(LOGOS).sort((a, b) => b.length - a.length).join('|') + ') #', 'g'), (m, n) => logoTag(n) + m);
+function setHtml(el, html){ if (el._html !== html){ el._html = html; el.innerHTML = html; } }   // список обновляется каждый кадр — перерисовываем только при изменении
+const logoTex = {};
+function logoPlane(name, h){
+  const group = new THREE.Group(), url = logoUrl(name);
+  if (!url) return group;
+  const mat = new THREE.MeshBasicMaterial({transparent: true, side: THREE.DoubleSide});
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h, h), mat); mesh.visible = false; group.add(mesh);
+  const show = tx => { mat.map = tx; mat.needsUpdate = true; mesh.scale.x = tx.image.width / tx.image.height; mesh.visible = true; };
+  const tx = logoTex[url] ||= new THREE.TextureLoader().loadAsync(url).then(t => (t.colorSpace = THREE.SRGBColorSpace, t));
+  tx.then(show, () => delete logoTex[url]);
+  return group;
+}
 
 // ======================= ТРАССА =======================
 function catmull(p0, p1, p2, p3, t){
@@ -2939,9 +2961,9 @@ function showRetired(){
   st.outShown = true;
   const all = mode.laps ? standings().sort((a, b) => !!a.me - !!b.me) : [];
   $('resTitle').textContent = mode.laps ? 'Красный флаг · ты выбыл из гонки' : 'Тяжёлая авария';
-  $('resList').textContent = all.length
+  $('resList').innerHTML = withLogos(all.length
     ? all.map((e, i) => `${e.me ? 'СХОД' : String(i+1).padStart(2) + '. '}  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n')
-    : 'Машина разбита. Начни заново из меню.';
+    : 'Машина разбита. Начни заново из меню.');
   $('results').style.display = 'flex';
   if (mode.champ && all.length) scoreChamp(all);
 }
@@ -2974,8 +2996,8 @@ function hud(){
   const sec = i => st.sectors[i] != null ? st.sectors[i].toFixed(3) : '--.---';
   if (mode.laps){
     const all = standings(), pos = all.findIndex(e => e.me) + 1, mate = all.findIndex(e => e.mate) + 1;
-    $('lap').textContent = `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\n${net.live ? '' : `Напарник: ${mate}-й\n`}\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${who_(e)} #${e.num}`).join('\n');
-  } else $('lap').textContent = `${trackDef.name} · ${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`;
+    setHtml($('lap'), `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\n${net.live ? '' : `Напарник: ${mate}-й\n`}\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${logoTag(e.name)}${escHtml(who_(e))} #${e.num}`).join('\n'));
+  } else setHtml($('lap'), `${trackDef.name} · ${logoTag(team.name)}${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`);
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
   $('info').textContent = `${wx.w > .6 ? 'Ливень' : wx.w > .1 ? 'Дождь' : 'Сухо'} · шины ${Math.round(st.tempF)}°/${Math.round(st.tempR)}°${isGt() ? '' : '\nERS ' + Math.round(st.ers * 100) + '%'}${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
   $('drs').style.background = document.querySelector('[data-k=drs]').style.background = st.drs ? 'rgba(0,190,80,.9)' : inDRS(T, st.idx) ? 'rgba(200,160,0,.9)' : '';
@@ -3086,8 +3108,9 @@ function buildPits(){
     box.position.copy(trackPoint(i, boxLat())); box.rotation.y = yawAt(i);
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 8), new THREE.MeshStandardMaterial({color: t.p, roughness: .8}));
     pad.rotation.x = -Math.PI/2; pad.position.y = trackGroup?.userData.model ? .09 : .03; box.add(pad);
-    const sign = textPlane(t.name.toUpperCase(), 6, .9, '#ffffff', hex(t.p));
+    const sign = textPlane(t.name.toUpperCase(), 6, .9, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p));
     sign.position.set(4.2, 2.7, 0); sign.rotation.y = -Math.PI/2; box.add(sign);
+    const badge = logoPlane(t.name, .9); badge.position.set(4.2, 3.65, 0); badge.rotation.y = -Math.PI/2; box.add(badge);
     const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.3, .12), new THREE.MeshStandardMaterial({color: 0x222226})); post.position.set(4.25, 1.15, 0); box.add(post);
     // [место ожидания, место работы]: по механику на колесо, два на домкратах, два помощника
     const spots = [[-1.55,-1.62], [1.55,-1.62], [-1.6,2.0], [1.6,2.0], [0,-3.75], [0,3.55], [-1.8,.2], [1.8,.2]];
@@ -3480,6 +3503,7 @@ function buildPodium(top){
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.19, .07, .3, 16, 1, true), gold); gold.side = THREE.DoubleSide; bowl.position.y = .22; cup.add(bowl);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .1, .16, 10), gold); cup.add(stem);
     const name = textPlane(`${who_(who)} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
+    const badge = logoPlane(t.name, .48); badge.position.set(x, h + 2.93, .02); group.add(badge);
   });
   const back = new THREE.Mesh(new THREE.BoxGeometry(9, 5.4, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
   back.position.set(0, 2.7, -1.3); group.add(back);
@@ -3519,7 +3543,7 @@ function updatePodium(dt){
 function showResults(){
   const all = standings(), me = all.findIndex(e => e.me) + 1;
   $('resTitle').textContent = `Финиш! Ты ${me}-й из ${all.length}`;
-  $('resList').textContent = all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n');
+  $('resList').innerHTML = withLogos(all.map((e, i) => `${String(i+1).padStart(2)}.  ${who_(e).padEnd(11)} ${e.name} #${e.num}${e.me ? '  ← ты' : e.bot?.remote ? '  (друг)' : e.mate ? '  (напарник)' : ''}`).join('\n'));
   $('results').style.display = 'flex';
   if (mode.champ) scoreChamp(all);
   buildPodium(all.slice(0, 3));
@@ -3775,7 +3799,7 @@ cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></
 cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => pickedTrack = d, 0);
 let menuTyre = COMPOUNDS[1];
 cards($('tyres'), COMPOUNDS, c => `<span class="sw" style="border-radius:50%;background:#151515;box-shadow:inset 0 0 0 5px ${hex(c.color)}"></span><span>${c.name}<br><small>${({S:'быстрее, но быстро изнашиваются', M:'баланс', H:'медленнее, но надолго', I:'для лёгкого дождя', W:'для ливня'})[c.id]}</small></span>`, c => menuTyre = compound = c, 1);
-const teamBadge = t => classId === 'f1' && TEAM_FILES[t.name] ? `<span class="sw logo" style="border-bottom-color:${hex(t.p)}"><img src="logo_${TEAM_FILES[t.name]}.png?v=1" alt=""></span>` : `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span>`;
+const teamBadge = t => LOGOS[t.name] ? `<span class="sw logo" style="border-bottom-color:${hex(t.p)}"><img src="${logoUrl(t.name)}" alt=""></span>` : `<span class="sw" style="background:linear-gradient(135deg,${hex(t.p)} 55%,${hex(t.s)} 55%,${hex(t.s)} 78%,${hex(t.a)} 78%)"></span>`;
 const teamCards = () => cards($('teams'), TEAMS, t => `${teamBadge(t)}<span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, 0);
 teamCards();
 const CLASSES = [
@@ -4235,7 +4259,7 @@ function finishQuali(lt){
   const rows = entries.map(e => ({time: e.time, text: `${who_(e.t).padEnd(11)} ${e.t.name} #${e.t.num}`}));
   rows.splice(pos - 1, 0, {time: lt, text: `${who_(team).padEnd(11)} ${team.name} #${team.num}  ← ты`});
   $('resTitle').textContent = pos === 1 ? 'Поул-позиция!' : `Квалификация: ты ${pos}-й из ${rows.length}`;
-  $('resList').textContent = rows.map((r, i) => `${String(i+1).padStart(2)}.  ${fmt(r.time)}  ${r.text}`).join('\n');
+  $('resList').innerHTML = withLogos(rows.map((r, i) => `${String(i+1).padStart(2)}.  ${fmt(r.time)}  ${r.text}`).join('\n'));
   nextButton('На старт гонки ▶', () => { nextMode = {...mode, laps: mode.quali, quali: 0}; });
   $('results').style.display = 'flex';
 }
@@ -4266,7 +4290,7 @@ function scoreChamp(all){
   const table = Object.entries(champ.pts).sort((a, b) => b[1].p - a[1].p), mine = table.findIndex(([k]) => k === 'me') + 1;
   const last = champ.round >= TRACK_DEFS.length;
   $('resTitle').textContent = last ? (mine === 1 ? 'ТЫ ЧЕМПИОН! 🏆' : `Чемпионат окончен: ты ${mine}-й`) : `${$('resTitle').textContent} · этап ${champ.round} из ${TRACK_DEFS.length}`;
-  $('resList').textContent = 'ОБЩИЙ ЗАЧЁТ\n' + table.map(([, r], i) => `${String(i+1).padStart(2)}.  ${String(r.p).padStart(3)}  ${r.label}`).join('\n') + '\n\nГОНКА\n' + $('resList').textContent;
+  $('resList').innerHTML = withLogos('ОБЩИЙ ЗАЧЁТ\n' + table.map(([, r], i) => `${String(i+1).padStart(2)}.  ${String(r.p).padStart(3)}  ${r.label}`).join('\n') + '\n\nГОНКА\n' + $('resList').textContent);
   nextButton(last ? 'Новый чемпионат ▶' : `Следующая гонка: ${TRACK_DEFS[champ.round].name} ▶`, () => {});
 }
 function menuExtras(){
