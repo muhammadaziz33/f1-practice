@@ -141,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1519';
+const BUILD = '1225-1524';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -181,7 +181,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1519</div>
+  <div class="credit">Версия 1225-1524</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -3067,7 +3067,7 @@ function showFlag(){
   if (!st.out && !st.pit && (st.loose || (st.surface !== 'asphalt' && Math.abs(st.speed) < 3 && st.lapStart != null))) yellowFlag(1500);
   const type = st.out ? 'red' : SC.on ? 'sc' : now < yellowUntil ? 'yellow' : '';
   el.className = type; el.style.display = type ? 'block' : 'none';
-  if (type === 'sc') el.textContent = SC.end - SC.d > T.total ? 'СЕЙФТИ-КАР · ещё 2 круга' : SC.end - SC.d > 400 ? 'СЕЙФТИ-КАР · обгон запрещён' : 'СЕЙФТИ-КАР уходит';
+  if (type === 'sc') el.textContent = SC.end - SC.d > T.total * 1.3 ? 'СЕЙФТИ-КАР · ещё 2 круга' : SC.end - SC.d > 600 ? 'СЕЙФТИ-КАР · обгон запрещён' : 'СЕЙФТИ-КАР уходит в боксы';
   else if (type) el.textContent = type === 'red' ? (mode.laps ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'КРАСНЫЙ ФЛАГ · заезд остановлен') : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
   if (st.out && !st.outShown && now - st.outAt > 3500) showRetired();
 }
@@ -3398,7 +3398,7 @@ function freeObject(root){
   });
 }
 // ====== сейфти-кар ======
-const SC = {car: null, on: false, end: 0, laps: 1, next: 0, d: 0, lat: 0, v: 0, box: null, group: null, i: 0, crashAt: Infinity};
+const SC = {car: null, on: false, leaving: false, end: 0, laps: 1, next: 0, d: 0, lat: 0, v: 0, box: null, group: null, i: 0, crashAt: Infinity};
 const SC_SPEED = 42, SC_TEAM = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe10600, num: 'SC'};
 async function loadSafetyCar(){
   if (SC.group) return;
@@ -3416,16 +3416,32 @@ function leaderDistance(){ return Math.max(playerProgress(), ...race.bots.map(b 
 function deploySafetyCar(){
   const now = performance.now();
   if (SC.on || now < SC.next || !mode.laps || net.live || !race.started || race.flag || st.out || !SC.group) return;
-  SC.on = true; SC.d = leaderDistance() + 45;
-  // круг или два: в коротких гонках один, в длинных как повезёт
-  SC.laps = mode.laps <= 3 || Math.random() < .5 ? 1 : 2; SC.end = SC.d + SC.laps * T.total; SC.v = SC_SPEED; scene.add(SC.group); placeBot(SC);
-  flash(`СЕЙФТИ-КАР на ${SC.laps === 1 ? 'один круг' : 'два круга'}! Обгонять нельзя`, '#ffd400');
+  // уходит всегда через въезд в боксы: выбираем заезд через один-два круга, но до финиша
+  const start = leaderDistance() + 45, laps = mode.laps <= 3 || Math.random() < .5 ? 1 : 2;
+  const entry = T.DIST[(T.N - PIT.from - rampLen()) % T.N];
+  let end = start + (laps - .6) * T.total; end += gapAhead(end, entry);
+  while (end > (mode.laps - .3) * T.total) end -= T.total;
+  if (end < start + 300) return;                          // до финиша слишком мало — без сейфти-кара
+  SC.on = true; SC.leaving = false; SC.d = start; SC.end = end; SC.laps = laps; SC.v = SC_SPEED; SC.lat = 0; scene.add(SC.group); placeBot(SC);
+  flash('СЕЙФТИ-КАР на трассе! Обгонять нельзя', '#ffd400');
 }
 function endSafetyCar(quiet){
-  if (SC.group) scene.remove(SC.group);
+  if (quiet){ SC.leaving = false; if (SC.group) scene.remove(SC.group); }
+  else SC.leaving = true;                                 // не исчезает, а едет по пит-лейну и встаёт
   if (SC.on && !quiet) flash('ЗЕЛЁНЫЙ ФЛАГ! Гонка продолжается', '#2ecc40');
   SC.on = false; SC.next = performance.now() + 60000;
   for (const b of race.bots) b.stopped = false;
+}
+// после зелёного флага: заезжает на пит-лейн и стоит перед боксами
+function parkSafetyCar(dt){
+  SC.lamps.forEach(l => l.material.color.setHex(0x553300));
+  const i = indexAt(SC.d), r = rel(i), lane = pitRoad(r);
+  const toSpot = gapAhead(SC.d, T.DIST[(T.N - PIT.from + 8) % T.N]);
+  if (toSpot < 1.5 || toSpot > T.total - 30) return;     // приехал
+  SC.v = Math.max(3, Math.min(PIT.limit, toSpot * .5));
+  SC.d += Math.min(SC.v * dt, toSpot);
+  if (lane){ const want = toSpot < 12 ? boxLat() : (lane[0] + lane[1]) / 2; SC.lat += (want - SC.lat) * Math.min(1, dt * 4); }
+  placeBot(SC);
 }
 // сколько метров по трассе от точки a вперёд до точки b
 const gapAhead = (a, b) => ((b - a) % T.total + T.total) % T.total;
@@ -3441,11 +3457,13 @@ function updateSafetyCar(dt, now){
       if (!SC.on) b.stopped = false;
     }
   }
+  if (SC.leaving && !SC.on) parkSafetyCar(dt);
   if (!SC.on) return;
-  // последние 0,4 круга гонки всегда под зелёным флагом
-  if (SC.d >= SC.end || leaderDistance() > (mode.laps - .4) * T.total || race.flag || st.out){ endSafetyCar(); return; }
+    if (SC.d >= SC.end || race.flag || st.out){ endSafetyCar(); return; }
   SC.d += SC.v * dt; placeBot(SC);
-  SC.lamps.forEach((l, n) => l.material.color.setHex((Math.floor(now / 250) + n) % 2 ? 0xffa000 : 0x553300));
+  // перед уходом мигалку гасят, как на настоящих гонках
+  const leavingSoon = SC.end - SC.d < 600;
+  SC.lamps.forEach((l, n) => l.material.color.setHex(!leavingSoon && (Math.floor(now / 250) + n) % 2 ? 0xffa000 : 0x553300));
   // игрок: не быстрее 180 км/ч и без обгонов
   if (!st.pit && !st.loose){
     let cap = 50; const me = playerProgress();
