@@ -203,7 +203,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="replayBtn">▶ Повтор гонки</button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1952';
+const BUILD = '1225-1958';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -250,7 +250,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1952</div>
+  <div class="credit">Версия 1225-1958</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели northern_english_male (CC BY-SA 4.0), ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -315,7 +315,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 // игра написана по-русски; английский накладывается поверх: на тексты страницы и на надписи на холстах
 let lang = 'ru';
 try { if (localStorage.getItem('f1p_lang') === 'en') lang = 'en'; } catch(e){}
-const EN = new Map([["Игра с другом: симуляция отключена, у обоих обычные значения", "Online: simulation sliders are off, both players use default values"], ["Помят передний бампер!", "Front bumper damaged!"], ["Помято переднее крыло!", "Front wing damaged!"], ["Помято заднее крыло!", "Rear wing damaged!"], ["Симуляция", "Simulation"], ["Сбросить симуляцию", "Reset simulation"], ["Сцепление шин", "Tyre grip"], ["Антипробуксовка", "Anti-spin level"], ["Прижимная сила", "Downforce level"], ["Повреждения", "Damage level"], ["Мощность твоего мотора", "Player engine power"], ["Мощность моторов ИИ", "AI engine power"], ["Эффективность тормозов", "Brake efficiency"], ["Скорость зарядки батареи", "Electric recharge rate"], ["Скорость разрядки батареи", "Electric discharge rate"], ["Прибавка мощности от батареи", "Electric power increase"], ["Прибавка макс. скорости от батареи", "Electric top speed increase"], ["Слипстрим", "Slipstream efficiency"], ["Расход шин", "Tyre consumption"], ["Разница расхода между шинами", "Tyre consumption difference"], ["Агрессивность ИИ", "AI aggressiveness"], ["Фальстарт: штраф +5 с", "Jump start: +5 s penalty"], ["Настройка машины", "Car setup"], ["Сбросить", "Reset"], ["Готово", "Done"], ["Антикрыло", "Wing"], ["меньше — быстрее на прямой, больше — быстрее в повороте", "less: faster on straights, more: faster in corners"], ["Передачи", "Gearing"], ["короткие — резвый разгон, длинные — выше максималка", "short: quicker acceleration, long: higher top speed"], ["Тормоза", "Brake balance"], ["назад — лучше поворачивает, вперёд — короче тормозит", "rear: turns better, front: stops shorter"], ["Макс. скорость, км/ч", "Top speed, km/h"], ["Разгон 0–200, с", "0–200, s"], ["Поворот на 200 км/ч, g", "Cornering at 200 km/h, g"], ["Торможение 250→80, м", "Braking 250→80, m"], ["Гараж — посмотреть машину", "Garage — see your car"], ["Выбрать", "Select"], ["Назад", "Back"], ["Загрузка…", "Loading…"], ["крути машину пальцем", "drag to turn the car"], ["от GT4 до Формулы", "from GT4 to Formula"], ["Карьера пройдена! Можно ехать в любом классе.", "Career complete! Drive any class."], ["Этот класс ещё закрыт. Выбери", "This class is still locked. Pick"], ["и попади в тройку.", "and finish in the top three."], ["Карьера: попади в тройку в", "Career: finish top three in"], [", чтобы открыть следующий класс.", " to unlock the next class."], ["КАРЬЕРА ПРОЙДЕНА!", "CAREER COMPLETE!"], ["открыт класс", "unlocked"], ["Карьера", "Career"], ["штраф +", "penalty +"], ["предупреждение", "warning"], ["Обязательный пит-стоп! Заезжай в боксы", "Mandatory pit stop! Box, box"], ["ФАЛЬСТАРТ! Штраф +5 с", "JUMP START! +5 s penalty"], ["Не жми газ до старта. Нужен пит-стоп!", "No throttle before lights out. One pit stop required!"], ["Приготовься: не жми газ до старта", "Get ready: no throttle before lights out"], ["Повтор гонки", "Race replay"], ["С начала", "From start"], ["Другая машина", "Next car"], ["Закрыть", "Close"], ["и dmitri", "and dmitri"], ["Голоса рации", "Radio voices"], ["модели", "models"], ["↺ Вернуться на трассу", "↺ Back to track"], ["км/ч", "km/h"], [" км", " km"], ["В меню", "Menu"], ["Класс", "Class"], ["Режим", "Mode"], ["Начать заново", "Restart"], ["Соперники", "Opponents"], ["Время суток", "Time of day"], ["Погода", "Weather"], ["Рекорды круга", "Lap records"], ["Трасса", "Track"], ["Шины", "Tyres"], ["Команда", "Team"], ["Онлайн с другом", "Online with a friend"], ["Создать комнату", "Create room"], ["Войти", "Join"], ["Отключиться", "Disconnect"], ["Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».", "One creates a room and tells the friend the code, the other types it and taps \"Join\"."], ["Настройки", "Settings"], ["Отправить моё время другу", "Send my time to a friend"], ["Продолжить заезд", "Resume session"], ["Поехали", "Go!"], ["Версия", "Version"], ["Авторы", "Credits"], ["Звук моторов", "Engine sounds"], ["обрезаны в петлю", "trimmed to a loop"], ["Конфигурации трасс", "Track layouts"], ["Руль на экране", "On-screen wheel"], ["картинка из модели", "render of the model"], ["Пилот и шлем", "Driver and helmet"], ["позы и цвета изменены", "poses and colours changed"], ["Шлем Ферстаппена", "Verstappen helmet"], ["упрощён, ливрея своя", "simplified, own livery"], ["упрощён", "simplified"], ["упрощена", "simplified"], ["уменьшена", "reduced"], ["уменьшены", "reduced"], ["Прототипы", "Prototypes"], ["перекрашен и изменён", "repainted and changed"], ["перекрашен", "repainted"], ["Спа", "Spa"], ["Монца", "Monza"], ["Яс Марина", "Yas Marina"], ["Наклейки на ней: из модели", "Decals on it: from the model"], ["Прототип", "Prototype"], ["Руль и сиденье", "Wheel and seat"], ["изменены", "changed"], ["Звук", "Sound"], ["запись", "recording by"], ["вырезан и зациклен", "cut and looped"], ["переработан в ровную петлю", "made into a smooth loop"], ["Болиды", "Cars"], ["Лучшие круги на этом устройстве. Чтобы сравнить с другом, пришлите друг другу снимки экрана.", "Best laps on this device. To compare with a friend, send each other screenshots."], ["Готово", "Done"], ["Графика", "Graphics"], ["Управление, звук и камера", "Controls, sound and camera"], ["Кнопки на экране", "On-screen buttons"], ["Переставить кнопки", "Move buttons"], ["Руль: кнопки", "Steering: buttons"], ["Горизонтальный экран", "Landscape screen"], ["Тяни пальцем каждую кнопку куда удобно", "Drag each button wherever you like"], ["Сбросить", "Reset"], ["КОД", "CODE"], ["Высокая", "High"], ["всё включено", "everything on"], ["Средняя", "Medium"], ["баланс", "balanced"], ["Низкая", "Low"], ["для слабых телефонов", "for slow phones"], ["Своя", "Custom"], ["настроено вручную", "set by hand"], ["модель болида не загрузилась", "car model failed to load"], ["не загрузилась", "failed to load"], ["Франкоршам", "Francorchamps"], ["Бельгия", "Belgium"], ["Италия", "Italy"], ["Сильверстоун", "Silverstone"], ["Великобритания", "Great Britain"], ["Сузука", "Suzuka"], ["Япония", "Japan"], ["Абу-Даби", "Abu Dhabi"], ["Красные", "Red"], ["Синие", "Blue"], ["Жёлтые", "Yellow"], ["Зелёные", "Green"], ["Белые", "White"], ["Чёрные", "Black"], ["Мягкие", "Soft"], ["Средние", "Medium"], ["Жёсткие", "Hard"], ["Промежуточные", "Inters"], ["Дождевые", "Wets"], ["Отлетел передний бампер!", "Front bumper is off!"], ["Отлетело переднее крыло!", "Front wing is off!"], ["Отлетело заднее крыло!", "Rear wing is off!"], ["Тяжёлая авария!", "Heavy crash!"], ["Тяжёлая авария", "Heavy crash"], ["Заезжай в боксы", "Box, box"], ["Удар! Есть повреждения", "Impact! Damage"], ["Разворот! Машину несёт", "Spin! The car is sliding"], ["Занос! Крути руль в обратную сторону", "Slide! Counter-steer"], ["Сектор", "Sector"], ["Лучший круг!", "Best lap!"], ["Круг", "Lap"], ["Красный флаг · ты выбыл из гонки", "Red flag · you are out of the race"], ["СХОД", "DNF"], ["← ты", "← you"], ["(друг)", "(friend)"], ["(напарник)", "(teammate)"], ["Машина разбита. Начни заново из меню.", "The car is wrecked. Restart from the menu."], ["СЕЙФТИ-КАР · ещё 2 круга", "SAFETY CAR · 2 more laps"], ["СЕЙФТИ-КАР · обгон запрещён", "SAFETY CAR · no overtaking"], ["СЕЙФТИ-КАР уходит в боксы", "SAFETY CAR in this lap"], ["СЕЙФТИ-КАР на трассе! Обгонять нельзя", "SAFETY CAR deployed! No overtaking"], ["КРАСНЫЙ ФЛАГ · гонка остановлена", "RED FLAG · race stopped"], ["КРАСНЫЙ ФЛАГ · заезд остановлен", "RED FLAG · session stopped"], ["ЖЁЛТЫЙ ФЛАГ · осторожно", "YELLOW FLAG · caution"], ["ПОЗИЦИЯ", "POSITION"], ["Текущий:", "Current:"], ["Лучший:", "Best:"], ["Прошлый:", "Last:"], ["Напарник:", "Teammate:"], ["ТРАВА!", "GRASS!"], ["ГРАВИЙ!", "GRAVEL!"], ["ПИТ-ЛЕЙН", "PIT LANE"], ["Пит:", "Pit:"], ["Ливень", "Heavy rain"], ["Дождь", "Rain"], ["Сухо", "Dry"], ["шины", "tyres"], ["Крыло", "Wing"], ["Кузов", "Body"], ["Разгонный круг: пересеки линию старта", "Out lap: cross the start line"], ["Практика", "Practice"], ["свободные круги", "free laps"], ["Гонка", "Race"], ["ГОНКА", "RACE"], ["3 круга · все команды", "3 laps · all teams"], ["5 кругов · все команды", "5 laps · all teams"], ["10 кругов · все команды", "10 laps · all teams"], ["Квалификация:", "Qualifying:"], ["Квалификация", "Qualifying"], ["круг на время, потом гонка 3 круга", "one timed lap, then a 3-lap race"], ["Чемпионат окончен, начнётся новый", "Championship over, a new one begins"], ["Чемпионат окончен:", "Championship over:"], ["Чемпионат", "Championship"], ["5 трасс · очки как в Формуле-1", "5 tracks · Formula 1 points"], ["ПИТ-СТОП", "PIT STOP"], ["с · ставим «", "s · fitting «"], ["Вперёд!", "Go, go, go!"], ["На пит-стопе поставим:", "At the pit stop we fit:"], ["Сейфти-кар", "Safety car"], ["ЗЕЛЁНЫЙ ФЛАГ! Гонка продолжается", "GREEN FLAG! Racing again"], ["Авария:", "Crash:"], ["СТАРТ:", "START:"], ["Приготовься к старту", "Get ready to start"], ["СТАРТ!", "GO!"], ["ПОДИУМ", "PODIUM"], ["Финиш! Ты", "Finish! You are P"], ["ты", "you are P"], ["-й", " "], ["из", "of"], ["Переменная", "Changeable"], ["дождь может начаться", "rain may start"], ["ясный день", "clear day"], ["мокрая трасса", "wet track"], ["Дождь заканчивается, трасса сохнет", "Rain is stopping, track is drying"], ["Дождь слабеет: пригодятся промежуточные", "Rain is easing: inters will work"], ["Начинается лёгкий дождь: пригодятся промежуточные", "Light rain starting: inters will work"], ["Ливень! Пора на дождевые шины", "Heavy rain! Time for wet tyres"], ["износ", "wear"], ["ЗАЕЗД В БОКСЫ", "PIT ENTRY"], ["ВЫЕЗД", "PIT EXIT"], ["свечение не загрузилось", "glow failed to load"], ["Выкл", "Off"], ["Вкл", "On"], ["Чёткость", "Sharpness"], ["Обычная", "Normal"], ["Выше", "Higher"], ["Максимум", "Maximum"], ["Тени", "Shadows"], ["Нет", "None"], ["Простые", "Simple"], ["Модели болидов", "Car models"], ["Лёгкие", "Easy"], ["Свой подробный", "Own detailed"], ["Все подробные", "All detailed"], ["Деревья", "Trees"], ["Мало", "Few"], ["Средне", "Some"], ["Много", "Many"], ["Облака, горы, трава", "Clouds, hills, grass"], ["Свечение", "Glow"], ["Камера на старте", "Starting camera"], ["Сзади", "Chase"], ["Кокпит", "Cockpit"], ["Дальняя", "Far"], ["Чувствительность наклона", "Tilt sensitivity"], ["Голос инженера", "Team radio"], ["Язык радио", "Radio language"], ["Связь есть", "Radio check"], ["Зеркало в кокпите", "Cockpit mirror"], ["Траектория на трассе", "Racing line"], ["Счётчик кадров (FPS)", "FPS counter"], ["можно обогнать новичку", "a beginner can beat them"], ["как было", "as before"], ["Сложные", "Hard"], ["быстрее и злее", "faster and meaner"], ["День", "Day"], ["солнце", "sunshine"], ["Ночь", "Night"], ["прожекторы", "floodlights"], ["быстрее, но быстро изнашиваются", "faster, but wear quickly"], ["медленнее, но надолго", "slower, but last long"], ["для лёгкого дождя", "for light rain"], ["для ливня", "for heavy rain"], ["Формула", "Formula"], ["открытые колёса, DRS", "open wheels, DRS"], ["прототипы Ле-Мана", "Le Mans prototypes"], ["гоночные купе с антикрылом", "race coupes with a rear wing"], ["одинаковые машины, мотор сзади", "identical cars, rear engine"], ["помедленнее, проще в езде", "slower, easier to drive"], ["Удачи!", "Good luck!"], ["Заезд запускает создатель комнаты — выбери команду и жди.", "The room creator starts the session: pick a team and wait."], ["Загрузка машин…", "Loading cars…"], ["Загрузка болидов…", "Loading cars…"], ["Загрузка трассы…", "Loading track…"], ["3D-модель трассы не загрузилась: пока простая", "3D track failed to load: using the simple one"], ["Размер", "Size"], ["Мелкие", "Small"], ["Обычные", "Normal"], ["Крупные", "Large"], ["Огромные", "Huge"], ["Яркость", "Opacity"], ["Бледные", "Faint"], ["Руль", "Wheel"], ["Газ", "Throttle"], ["Тормоз", "Brake"], ["Влево", "Left"], ["Вправо", "Right"], ["Камера", "Camera"], ["Боксы", "Pit"], ["Меню", "Menu"], ["Радио", "Radio"], ["Нажми кнопку, чтобы изменить размер", "Tap a button to change its size"], ["руль не нарисовался", "wheel failed to draw"], ["Экран: авто", "Screen: auto"], ["Экран: всегда книжный", "Screen: always portrait"], ["Экран: всегда горизонтальный", "Screen: always landscape"], ["Руль выровнен", "Steering centred"], ["Управление", "Controls"], ["Кнопки", "Buttons"], ["Наклон", "Tilt"], ["Руль: наклон телефона", "Steering: tilt the phone"], ["Телефон не дал доступ к датчику наклона", "The phone denied access to the tilt sensor"], ["Датчик наклона не отвечает, рули кнопками", "Tilt sensor not responding, use buttons"], ["Поул-позиция!", "Pole position!"], ["На старт гонки", "To the race start"], ["ТЫ ЧЕМПИОН!", "YOU ARE CHAMPION!"], ["этап", "round"], ["Этап", "Round"], ["ОБЩИЙ ЗАЧЁТ", "STANDINGS"], ["Новый чемпионат", "New championship"], ["Следующая гонка:", "Next race:"], ["трасса выбирается сама", "track is chosen for you"], ["Мой лучший круг в F1 Practice:", "My best lap in F1 Practice:"], ["Побей!", "Beat it!"], ["Скопировано: вставь в чат", "Copied: paste it into the chat"], ["Друг подключился! Выбери класс, трассу, режим и жми «Поехали».", "Friend connected! Pick class, track and mode, then tap \"Go!\"."], ["Подключено! Выбери свою команду и жди: заезд запускает создатель комнаты.", "Connected! Pick your team and wait for the room creator to start."], ["Друг отключился.", "Friend disconnected."], ["Друг отключился", "Friend disconnected"], ["Введи 5 символов кода, который показал друг.", "Enter the 5-character code your friend showed you."], ["Подключаюсь…", "Connecting…"], ["Не получилось загрузить сеть. Проверь интернет.", "Could not load networking. Check your internet."], ["Код комнаты:", "Room code:"], ["— скажи его другу и жди.", "— tell your friend and wait."], ["Не удалось соединиться. Проверь код или попробуйте другую сеть (Wi-Fi).", "Could not connect. Check the code or try another network (Wi-Fi)."], ["Комнаты с таким кодом нет.", "No room with that code."], ["Ошибка сети:", "Network error:"], ["Отключено.", "Disconnected."], ["ДРУГ", "FRIEND"], ["Инженер", "Engineer"], ["Я:", "Me:"], ["W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа; в кокпите так можно осмотреться, двойной тап — смотреть прямо. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.", "W/S or arrows: throttle and brake. A/D: steering. E: DRS. Shift or Q: ERS. C: camera (chase, cockpit, far, front wing, free). Mouse or finger: rotate camera, wheel or pinch: zoom. R: back to track. P: tyres for the next stop. T: team radio. M: sound. Esc: menu."], ["(Mr.Alexandre) и McLaren", "(Mr.Alexandre) and McLaren"]]);
+const EN = new Map([["управляй сам", "drive it yourself"], ["Сейфти-кар: только практика или игра с другом", "Safety car: practice or online with a friend only"], ["Игра с другом: симуляция отключена, у обоих обычные значения", "Online: simulation sliders are off, both players use default values"], ["Помят передний бампер!", "Front bumper damaged!"], ["Помято переднее крыло!", "Front wing damaged!"], ["Помято заднее крыло!", "Rear wing damaged!"], ["Симуляция", "Simulation"], ["Сбросить симуляцию", "Reset simulation"], ["Сцепление шин", "Tyre grip"], ["Антипробуксовка", "Anti-spin level"], ["Прижимная сила", "Downforce level"], ["Повреждения", "Damage level"], ["Мощность твоего мотора", "Player engine power"], ["Мощность моторов ИИ", "AI engine power"], ["Эффективность тормозов", "Brake efficiency"], ["Скорость зарядки батареи", "Electric recharge rate"], ["Скорость разрядки батареи", "Electric discharge rate"], ["Прибавка мощности от батареи", "Electric power increase"], ["Прибавка макс. скорости от батареи", "Electric top speed increase"], ["Слипстрим", "Slipstream efficiency"], ["Расход шин", "Tyre consumption"], ["Разница расхода между шинами", "Tyre consumption difference"], ["Агрессивность ИИ", "AI aggressiveness"], ["Фальстарт: штраф +5 с", "Jump start: +5 s penalty"], ["Настройка машины", "Car setup"], ["Сбросить", "Reset"], ["Готово", "Done"], ["Антикрыло", "Wing"], ["меньше — быстрее на прямой, больше — быстрее в повороте", "less: faster on straights, more: faster in corners"], ["Передачи", "Gearing"], ["короткие — резвый разгон, длинные — выше максималка", "short: quicker acceleration, long: higher top speed"], ["Тормоза", "Brake balance"], ["назад — лучше поворачивает, вперёд — короче тормозит", "rear: turns better, front: stops shorter"], ["Макс. скорость, км/ч", "Top speed, km/h"], ["Разгон 0–200, с", "0–200, s"], ["Поворот на 200 км/ч, g", "Cornering at 200 km/h, g"], ["Торможение 250→80, м", "Braking 250→80, m"], ["Гараж — посмотреть машину", "Garage — see your car"], ["Выбрать", "Select"], ["Назад", "Back"], ["Загрузка…", "Loading…"], ["крути машину пальцем", "drag to turn the car"], ["от GT4 до Формулы", "from GT4 to Formula"], ["Карьера пройдена! Можно ехать в любом классе.", "Career complete! Drive any class."], ["Этот класс ещё закрыт. Выбери", "This class is still locked. Pick"], ["и попади в тройку.", "and finish in the top three."], ["Карьера: попади в тройку в", "Career: finish top three in"], [", чтобы открыть следующий класс.", " to unlock the next class."], ["КАРЬЕРА ПРОЙДЕНА!", "CAREER COMPLETE!"], ["открыт класс", "unlocked"], ["Карьера", "Career"], ["штраф +", "penalty +"], ["предупреждение", "warning"], ["Обязательный пит-стоп! Заезжай в боксы", "Mandatory pit stop! Box, box"], ["ФАЛЬСТАРТ! Штраф +5 с", "JUMP START! +5 s penalty"], ["Не жми газ до старта. Нужен пит-стоп!", "No throttle before lights out. One pit stop required!"], ["Приготовься: не жми газ до старта", "Get ready: no throttle before lights out"], ["Повтор гонки", "Race replay"], ["С начала", "From start"], ["Другая машина", "Next car"], ["Закрыть", "Close"], ["и dmitri", "and dmitri"], ["Голоса рации", "Radio voices"], ["модели", "models"], ["↺ Вернуться на трассу", "↺ Back to track"], ["км/ч", "km/h"], [" км", " km"], ["В меню", "Menu"], ["Класс", "Class"], ["Режим", "Mode"], ["Начать заново", "Restart"], ["Соперники", "Opponents"], ["Время суток", "Time of day"], ["Погода", "Weather"], ["Рекорды круга", "Lap records"], ["Трасса", "Track"], ["Шины", "Tyres"], ["Команда", "Team"], ["Онлайн с другом", "Online with a friend"], ["Создать комнату", "Create room"], ["Войти", "Join"], ["Отключиться", "Disconnect"], ["Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».", "One creates a room and tells the friend the code, the other types it and taps \"Join\"."], ["Настройки", "Settings"], ["Отправить моё время другу", "Send my time to a friend"], ["Продолжить заезд", "Resume session"], ["Поехали", "Go!"], ["Версия", "Version"], ["Авторы", "Credits"], ["Звук моторов", "Engine sounds"], ["обрезаны в петлю", "trimmed to a loop"], ["Конфигурации трасс", "Track layouts"], ["Руль на экране", "On-screen wheel"], ["картинка из модели", "render of the model"], ["Пилот и шлем", "Driver and helmet"], ["позы и цвета изменены", "poses and colours changed"], ["Шлем Ферстаппена", "Verstappen helmet"], ["упрощён, ливрея своя", "simplified, own livery"], ["упрощён", "simplified"], ["упрощена", "simplified"], ["уменьшена", "reduced"], ["уменьшены", "reduced"], ["Прототипы", "Prototypes"], ["перекрашен и изменён", "repainted and changed"], ["перекрашен", "repainted"], ["Спа", "Spa"], ["Монца", "Monza"], ["Яс Марина", "Yas Marina"], ["Наклейки на ней: из модели", "Decals on it: from the model"], ["Прототип", "Prototype"], ["Руль и сиденье", "Wheel and seat"], ["изменены", "changed"], ["Звук", "Sound"], ["запись", "recording by"], ["вырезан и зациклен", "cut and looped"], ["переработан в ровную петлю", "made into a smooth loop"], ["Болиды", "Cars"], ["Лучшие круги на этом устройстве. Чтобы сравнить с другом, пришлите друг другу снимки экрана.", "Best laps on this device. To compare with a friend, send each other screenshots."], ["Готово", "Done"], ["Графика", "Graphics"], ["Управление, звук и камера", "Controls, sound and camera"], ["Кнопки на экране", "On-screen buttons"], ["Переставить кнопки", "Move buttons"], ["Руль: кнопки", "Steering: buttons"], ["Горизонтальный экран", "Landscape screen"], ["Тяни пальцем каждую кнопку куда удобно", "Drag each button wherever you like"], ["Сбросить", "Reset"], ["КОД", "CODE"], ["Высокая", "High"], ["всё включено", "everything on"], ["Средняя", "Medium"], ["баланс", "balanced"], ["Низкая", "Low"], ["для слабых телефонов", "for slow phones"], ["Своя", "Custom"], ["настроено вручную", "set by hand"], ["модель болида не загрузилась", "car model failed to load"], ["не загрузилась", "failed to load"], ["Франкоршам", "Francorchamps"], ["Бельгия", "Belgium"], ["Италия", "Italy"], ["Сильверстоун", "Silverstone"], ["Великобритания", "Great Britain"], ["Сузука", "Suzuka"], ["Япония", "Japan"], ["Абу-Даби", "Abu Dhabi"], ["Красные", "Red"], ["Синие", "Blue"], ["Жёлтые", "Yellow"], ["Зелёные", "Green"], ["Белые", "White"], ["Чёрные", "Black"], ["Мягкие", "Soft"], ["Средние", "Medium"], ["Жёсткие", "Hard"], ["Промежуточные", "Inters"], ["Дождевые", "Wets"], ["Отлетел передний бампер!", "Front bumper is off!"], ["Отлетело переднее крыло!", "Front wing is off!"], ["Отлетело заднее крыло!", "Rear wing is off!"], ["Тяжёлая авария!", "Heavy crash!"], ["Тяжёлая авария", "Heavy crash"], ["Заезжай в боксы", "Box, box"], ["Удар! Есть повреждения", "Impact! Damage"], ["Разворот! Машину несёт", "Spin! The car is sliding"], ["Занос! Крути руль в обратную сторону", "Slide! Counter-steer"], ["Сектор", "Sector"], ["Лучший круг!", "Best lap!"], ["Круг", "Lap"], ["Красный флаг · ты выбыл из гонки", "Red flag · you are out of the race"], ["СХОД", "DNF"], ["← ты", "← you"], ["(друг)", "(friend)"], ["(напарник)", "(teammate)"], ["Машина разбита. Начни заново из меню.", "The car is wrecked. Restart from the menu."], ["СЕЙФТИ-КАР · ещё 2 круга", "SAFETY CAR · 2 more laps"], ["СЕЙФТИ-КАР · обгон запрещён", "SAFETY CAR · no overtaking"], ["СЕЙФТИ-КАР уходит в боксы", "SAFETY CAR in this lap"], ["СЕЙФТИ-КАР на трассе! Обгонять нельзя", "SAFETY CAR deployed! No overtaking"], ["КРАСНЫЙ ФЛАГ · гонка остановлена", "RED FLAG · race stopped"], ["КРАСНЫЙ ФЛАГ · заезд остановлен", "RED FLAG · session stopped"], ["ЖЁЛТЫЙ ФЛАГ · осторожно", "YELLOW FLAG · caution"], ["ПОЗИЦИЯ", "POSITION"], ["Текущий:", "Current:"], ["Лучший:", "Best:"], ["Прошлый:", "Last:"], ["Напарник:", "Teammate:"], ["ТРАВА!", "GRASS!"], ["ГРАВИЙ!", "GRAVEL!"], ["ПИТ-ЛЕЙН", "PIT LANE"], ["Пит:", "Pit:"], ["Ливень", "Heavy rain"], ["Дождь", "Rain"], ["Сухо", "Dry"], ["шины", "tyres"], ["Крыло", "Wing"], ["Кузов", "Body"], ["Разгонный круг: пересеки линию старта", "Out lap: cross the start line"], ["Практика", "Practice"], ["свободные круги", "free laps"], ["Гонка", "Race"], ["ГОНКА", "RACE"], ["3 круга · все команды", "3 laps · all teams"], ["5 кругов · все команды", "5 laps · all teams"], ["10 кругов · все команды", "10 laps · all teams"], ["Квалификация:", "Qualifying:"], ["Квалификация", "Qualifying"], ["круг на время, потом гонка 3 круга", "one timed lap, then a 3-lap race"], ["Чемпионат окончен, начнётся новый", "Championship over, a new one begins"], ["Чемпионат окончен:", "Championship over:"], ["Чемпионат", "Championship"], ["5 трасс · очки как в Формуле-1", "5 tracks · Formula 1 points"], ["ПИТ-СТОП", "PIT STOP"], ["с · ставим «", "s · fitting «"], ["Вперёд!", "Go, go, go!"], ["На пит-стопе поставим:", "At the pit stop we fit:"], ["Сейфти-кар", "Safety car"], ["ЗЕЛЁНЫЙ ФЛАГ! Гонка продолжается", "GREEN FLAG! Racing again"], ["Авария:", "Crash:"], ["СТАРТ:", "START:"], ["Приготовься к старту", "Get ready to start"], ["СТАРТ!", "GO!"], ["ПОДИУМ", "PODIUM"], ["Финиш! Ты", "Finish! You are P"], ["ты", "you are P"], ["-й", " "], ["из", "of"], ["Переменная", "Changeable"], ["дождь может начаться", "rain may start"], ["ясный день", "clear day"], ["мокрая трасса", "wet track"], ["Дождь заканчивается, трасса сохнет", "Rain is stopping, track is drying"], ["Дождь слабеет: пригодятся промежуточные", "Rain is easing: inters will work"], ["Начинается лёгкий дождь: пригодятся промежуточные", "Light rain starting: inters will work"], ["Ливень! Пора на дождевые шины", "Heavy rain! Time for wet tyres"], ["износ", "wear"], ["ЗАЕЗД В БОКСЫ", "PIT ENTRY"], ["ВЫЕЗД", "PIT EXIT"], ["свечение не загрузилось", "glow failed to load"], ["Выкл", "Off"], ["Вкл", "On"], ["Чёткость", "Sharpness"], ["Обычная", "Normal"], ["Выше", "Higher"], ["Максимум", "Maximum"], ["Тени", "Shadows"], ["Нет", "None"], ["Простые", "Simple"], ["Модели болидов", "Car models"], ["Лёгкие", "Easy"], ["Свой подробный", "Own detailed"], ["Все подробные", "All detailed"], ["Деревья", "Trees"], ["Мало", "Few"], ["Средне", "Some"], ["Много", "Many"], ["Облака, горы, трава", "Clouds, hills, grass"], ["Свечение", "Glow"], ["Камера на старте", "Starting camera"], ["Сзади", "Chase"], ["Кокпит", "Cockpit"], ["Дальняя", "Far"], ["Чувствительность наклона", "Tilt sensitivity"], ["Голос инженера", "Team radio"], ["Язык радио", "Radio language"], ["Связь есть", "Radio check"], ["Зеркало в кокпите", "Cockpit mirror"], ["Траектория на трассе", "Racing line"], ["Счётчик кадров (FPS)", "FPS counter"], ["можно обогнать новичку", "a beginner can beat them"], ["как было", "as before"], ["Сложные", "Hard"], ["быстрее и злее", "faster and meaner"], ["День", "Day"], ["солнце", "sunshine"], ["Ночь", "Night"], ["прожекторы", "floodlights"], ["быстрее, но быстро изнашиваются", "faster, but wear quickly"], ["медленнее, но надолго", "slower, but last long"], ["для лёгкого дождя", "for light rain"], ["для ливня", "for heavy rain"], ["Формула", "Formula"], ["открытые колёса, DRS", "open wheels, DRS"], ["прототипы Ле-Мана", "Le Mans prototypes"], ["гоночные купе с антикрылом", "race coupes with a rear wing"], ["одинаковые машины, мотор сзади", "identical cars, rear engine"], ["помедленнее, проще в езде", "slower, easier to drive"], ["Удачи!", "Good luck!"], ["Заезд запускает создатель комнаты — выбери команду и жди.", "The room creator starts the session: pick a team and wait."], ["Загрузка машин…", "Loading cars…"], ["Загрузка болидов…", "Loading cars…"], ["Загрузка трассы…", "Loading track…"], ["3D-модель трассы не загрузилась: пока простая", "3D track failed to load: using the simple one"], ["Размер", "Size"], ["Мелкие", "Small"], ["Обычные", "Normal"], ["Крупные", "Large"], ["Огромные", "Huge"], ["Яркость", "Opacity"], ["Бледные", "Faint"], ["Руль", "Wheel"], ["Газ", "Throttle"], ["Тормоз", "Brake"], ["Влево", "Left"], ["Вправо", "Right"], ["Камера", "Camera"], ["Боксы", "Pit"], ["Меню", "Menu"], ["Радио", "Radio"], ["Нажми кнопку, чтобы изменить размер", "Tap a button to change its size"], ["руль не нарисовался", "wheel failed to draw"], ["Экран: авто", "Screen: auto"], ["Экран: всегда книжный", "Screen: always portrait"], ["Экран: всегда горизонтальный", "Screen: always landscape"], ["Руль выровнен", "Steering centred"], ["Управление", "Controls"], ["Кнопки", "Buttons"], ["Наклон", "Tilt"], ["Руль: наклон телефона", "Steering: tilt the phone"], ["Телефон не дал доступ к датчику наклона", "The phone denied access to the tilt sensor"], ["Датчик наклона не отвечает, рули кнопками", "Tilt sensor not responding, use buttons"], ["Поул-позиция!", "Pole position!"], ["На старт гонки", "To the race start"], ["ТЫ ЧЕМПИОН!", "YOU ARE CHAMPION!"], ["этап", "round"], ["Этап", "Round"], ["ОБЩИЙ ЗАЧЁТ", "STANDINGS"], ["Новый чемпионат", "New championship"], ["Следующая гонка:", "Next race:"], ["трасса выбирается сама", "track is chosen for you"], ["Мой лучший круг в F1 Practice:", "My best lap in F1 Practice:"], ["Побей!", "Beat it!"], ["Скопировано: вставь в чат", "Copied: paste it into the chat"], ["Друг подключился! Выбери класс, трассу, режим и жми «Поехали».", "Friend connected! Pick class, track and mode, then tap \"Go!\"."], ["Подключено! Выбери свою команду и жди: заезд запускает создатель комнаты.", "Connected! Pick your team and wait for the room creator to start."], ["Друг отключился.", "Friend disconnected."], ["Друг отключился", "Friend disconnected"], ["Введи 5 символов кода, который показал друг.", "Enter the 5-character code your friend showed you."], ["Подключаюсь…", "Connecting…"], ["Не получилось загрузить сеть. Проверь интернет.", "Could not load networking. Check your internet."], ["Код комнаты:", "Room code:"], ["— скажи его другу и жди.", "— tell your friend and wait."], ["Не удалось соединиться. Проверь код или попробуйте другую сеть (Wi-Fi).", "Could not connect. Check the code or try another network (Wi-Fi)."], ["Комнаты с таким кодом нет.", "No room with that code."], ["Ошибка сети:", "Network error:"], ["Отключено.", "Disconnected."], ["ДРУГ", "FRIEND"], ["Инженер", "Engineer"], ["Я:", "Me:"], ["W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа; в кокпите так можно осмотреться, двойной тап — смотреть прямо. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.", "W/S or arrows: throttle and brake. A/D: steering. E: DRS. Shift or Q: ERS. C: camera (chase, cockpit, far, front wing, free). Mouse or finger: rotate camera, wheel or pinch: zoom. R: back to track. P: tyres for the next stop. T: team radio. M: sound. Esc: menu."], ["(Mr.Alexandre) и McLaren", "(Mr.Alexandre) and McLaren"]]);
 const CYR = /[А-Яа-яЁё]/;
 const EN_RE = new RegExp([...EN.keys()].sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 function tr(text){
@@ -2511,6 +2511,7 @@ function buildCar(t, compound = COMPOUNDS[1]){
   return car;
 }
 function buildCarBody(t, compound){
+  if (t.sc) return scCar();
   const car = new THREE.Group(), paintFn = livery(t);
   const rough = t.matte ? 0.55 : 0.25, coat = t.matte ? 0 : 1;
   const paint = new THREE.MeshPhysicalMaterial({vertexColors: true, roughness: rough, metalness: 0.15, clearcoat: coat, clearcoatRoughness: 0.08});
@@ -2725,7 +2726,7 @@ scene.add(SPARKS.pts);
 let T = null, car = null, team = TEAMS[0], trackDef = TRACK_DEFS[0], pickedTrack = TRACK_DEFS[0], compound = COMPOUNDS[1];
 const st = {slip: 0, spinT: 0, pos: new THREE.Vector3(), yaw: 0, speed: 0, wear: 0, drs: false, idx: 0, passedMid: false, lapStart: null, lap: 0,
   last: null, best: null, tempF: 82, tempR: 82, ers: 1, dmg: {wing: 0, body: 0, rear: 0, axleF: 0, axleR: 0, side: 1}, surface: 'asphalt', sectorStart: 0, sector: 0, sectors: [], bestSectors: [], steer: 0, cam: 0, running: false};
-const bestKey = () => 'f1p_best_' + trackDef.id + (classId === 'f1' ? '' : '_' + classId);
+const bestKey = () => 'f1p_best_' + trackDef.id + (classId === 'f1' ? '' : '_' + classId) + (team.sc ? '_sc' : '');
 
 function placeAt(i, lat = 0){
   st.idx = i; st.pos.copy(T.S[i]).addScaledVector(T.RIGHT[i], lat); st.pos.y += bankAt(i, lat);
@@ -2900,7 +2901,7 @@ function engineSound(gas, brk){
   set(A.hybrid.frequency, E.hybrid[0] + k*(E.hybrid[1] - E.hybrid[0])); set(A.hybridG.gain, st.ersOn ? E.hybrid[2]*(.4 + k) : 0, .06);
   const blip = now < (A.blip || 0);
   const on = muted || !st.running || podium ? 0 : (gas ? 1 : brk ? .95 : .7)*(now < A.shift ? .3 : blip ? 1.25 : 1);
-  const key = {f1: 'v8', lmp: 'v12', gt3: 'tt8', gt4: 'v8', cup: 'f6'}[classId];
+  const key = team.sc ? 'tt8' : {f1: 'v8', lmp: 'v12', gt3: 'tt8', gt4: 'v8', cup: 'f6'}[classId];
   const real = A[key];                    // звучат записи, синтез остаётся запасным
   set(A.g.gain, real ? 0 : on*E.vol, .012);
   const [lo, span] = {f1:[.55, 1.2], lmp:[.45, .62], gt3:[.8, 1.05], gt4:[.3, .52], cup:[.55, 1.05]}[classId];
@@ -3080,14 +3081,14 @@ function step(dt){
   const v = st.speed, av = Math.abs(v);
   st.steer += (steer - st.steer) * Math.min(1, dt * (wheel.from ? 14 : steer ? 5 : 8));
 
-  const drsZone = inDRS(T, st.idx);
+  const drsZone = !team.sc && inDRS(T, st.idx);
   if (!drsZone || brk) st.drs = false;
   const surf = st.surface, rolling = surf === 'gravel' ? Math.min(9, 1.5 + Math.abs(v) * 0.25) : surf === 'grass' ? Math.min(4, 0.5 + Math.abs(v) * 0.12) : 0;
   const tune = setupK(), dfK = simK('downforce');
   let dragK = PHYS.drag * tune.drag * (st.drs ? PHYS.drsDrag : 1) * (1 + .08*(dfK - 1)) * (1 - slipstream());
   const power = simK('power', .3);
   // ERS: держишь кнопку — добавка мощности; заряжается при торможении и накате
-  const ers = (keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.ers) && gas && st.ers > 0 && v > 3 && !st.frozen && !st.pit && !st.loose && !isGt();
+  const ers = (keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.ers) && gas && st.ers > 0 && v > 3 && !st.frozen && !st.pit && !st.loose && !isGt() && !team.sc;
   st.ersOn = !!ers;
   let boost = 0;
   if (ers){
@@ -3244,6 +3245,7 @@ function step(dt){
   if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * STEER_VIS, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
   updateWheel();
   car.userData.crumple?.value.set(st.dmg.wing, st.dmg.rear);
+  car.userData.scLamps?.forEach((l, n) => l.material.color.setHex((Math.floor(performance.now() / 250) + n) % 2 ? 0xffa000 : 0x553300));
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.getObjectByName('shell').visible = st.cam === 1; }
   if (car.userData.ext){
@@ -3449,7 +3451,7 @@ function hud(){
     setHtml($('lap'), `ПОЗИЦИЯ ${pos}/${all.length}\nКруг ${Math.min(st.lap || 1, mode.laps)}/${mode.laps}\nТекущий: ${fmt(cur)}\nЛучший:  ${fmt(st.best)}\n${net.live ? '' : `Напарник: ${mate}-й\n`}\n` + all.slice(0, 3).map((e, i) => `${i+1}. ${logoTag(e.name)}${escHtml(who_(e))} #${e.num}`).join('\n'));
   } else setHtml($('lap'), `${trackDef.name} · ${logoTag(team.name)}${team.name}\nКруг ${st.lap}\nТекущий: ${fmt(cur)}\nПрошлый: ${fmt(st.last)}\nЛучший:  ${fmt(st.best)}\nS1 ${sec(0)}  S2 ${sec(1)}`);
   const surf = {asphalt: '', grass: '\nТРАВА!', gravel: '\nГРАВИЙ!'}[st.surface] + (inPitRange(st.idx) && st.lat > T.W/2 + 5 ? '\nПИТ-ЛЕЙН 80' : '') + `\nПит: ${st.nextTyre.name} (P / PIT)`;
-  $('info').textContent = `${wx.w > .6 ? 'Ливень' : wx.w > .1 ? 'Дождь' : 'Сухо'} · шины ${Math.round(st.tempF)}°/${Math.round(st.tempR)}°${isGt() ? '' : '\nERS ' + Math.round(st.ers * 100) + '%'}${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
+  $('info').textContent = `${wx.w > .6 ? 'Ливень' : wx.w > .1 ? 'Дождь' : 'Сухо'} · шины ${Math.round(st.tempF)}°/${Math.round(st.tempR)}°${isGt() || team.sc ? '' : '\nERS ' + Math.round(st.ers * 100) + '%'}${st.ersOn ? ' ⚡' : ''}\nКрыло ${Math.round((1 - st.dmg.wing) * 100)}% · Кузов ${Math.round((1 - st.dmg.body) * 100)}%\nШины ${compound.id} ${Math.round((1 - st.wear) * 100)}%` + surf;
   $('drs').style.background = document.querySelector('[data-k=drs]').style.background = st.drs ? 'rgba(0,190,80,.9)' : inDRS(T, st.idx) ? 'rgba(200,160,0,.9)' : '';
   if (performance.now() > flashUntil){
     if (st.lapStart == null && !mode.laps){ const m = $('msg'); m.textContent = 'Разгонный круг: пересеки линию старта'; m.style.color = '#fff'; m.style.display = 'block'; }
@@ -3756,14 +3758,47 @@ function freeObject(root){
 const SC = {car: null, on: false, leaving: false, end: 0, laps: 1, next: 0, d: 0, lat: 0, v: 0, box: null, group: null, i: 0, crashAt: Infinity};
 const SC_SPEED = 42, SC_TEAM = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe10600, num: 'SC'};
 // Mercedes-AMG GT R Safety Car (outpiston, CC BY-NC-SA 4.0); нос модели смотрит в +Z
+// им можно и самому управлять: в практике и в игре с другом
+const SC_DRIVE = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe10600, a: 0x151515, num: 0, sc: true};
+const SC_COCKPIT = {eye: [-.40, .99, .40], wheel: [-.43, .72, .03], screen: [-.43, .80, -.30, .1]};
+let SC_GLB = null;
+const loadScModel = async () => SC_GLB ||= await cupFile('safetycar');
+const scLampMeshes = group => [-.33, .33].map(x => { const m = new THREE.Mesh(new THREE.BoxGeometry(.3, .085, .215), new THREE.MeshBasicMaterial({color: 0xffa000})); m.position.set(x, 1.375, .75); group.add(m); return m; });
+function scCar(){
+  const car = new THREE.Group();
+  const rain = new THREE.Mesh(new THREE.BoxGeometry(.36, .05, .02), new THREE.MeshBasicMaterial({color: 0xff1010})); rain.position.set(0, .42, 2.27); car.add(rain);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(.05, .4, 10, 1, true), new THREE.MeshBasicMaterial({color: 0xff8a20, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false}));
+  flame.rotation.x = -Math.PI/2; flame.position.set(.4, .27, 2.45); flame.visible = false; car.add(flame);
+  const ext = new THREE.Group(), holder = new THREE.Group(); ext.add(holder); car.add(ext);
+  const wheels = [];
+  if (SC_GLB){
+    const root = SC_GLB.clone(true); root.rotation.y = Math.PI; holder.add(root); car.updateMatrixWorld(true);
+    const parts = {}, box = new THREE.Box3(), c = new THREE.Vector3();
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (/STEERING/.test(o.name)){ o.material = o.material.clone(); o.material.name = 'steer_cab'; }
+      else if (/_TYRE_|_mm_wheel/.test(o.name)){ box.setFromObject(o).getCenter(c); (parts[(c.x > 0 ? 'R' : 'L') + (c.z < 0 ? 'F' : 'B')] ||= []).push(o); }
+    });
+    for (const key in parts){
+      const g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+      box.makeEmpty(); for (const o of parts[key]) box.expandByObject(o);
+      box.getCenter(g.position); car.add(g); car.updateMatrixWorld(true);
+      for (const o of parts[key]) spin.attach(o);
+      wheels.push({g, spin, front: key[1] === 'F'});
+    }
+  }
+  const native = SC_GLB ? nativeCockpit(SC_DRIVE, car, ext, SC_COCKPIT) : null;
+  car.userData = {ext, inner: [], native, wheels, flap: new THREE.Object3D(), rain, flame, discMat: new THREE.MeshStandardMaterial(), scLamps: scLampMeshes(car)};
+  return car;
+}
 async function loadSafetyCar(){
   if (SC.group) return;
   const src = await cupFile('safetycar'); if (!src || SC.group) return;
   const root = src.clone(true); root.rotation.y = Math.PI;
   root.traverse(o => { if (o.isMesh) o.castShadow = true; });
   SC.group = new THREE.Group(); SC.group.add(root);
-  // вспышки поверх мигалки модели
-  SC.lamps = [-.33, .33].map(x => { const m = new THREE.Mesh(new THREE.BoxGeometry(.3, .085, .215), new THREE.MeshBasicMaterial({color: 0xffa000})); m.position.set(x, 1.375, .75); SC.group.add(m); return m; });
+  SC.lamps = scLampMeshes(SC.group);          // вспышки поверх мигалки модели
 }
 function leaderDistance(){ return Math.max(playerProgress(), ...race.bots.map(b => b.d)); }
 function deploySafetyCar(){
@@ -3836,6 +3871,12 @@ function behindSafetyCar(b){
 }
 function clearBots(){ endSafetyCar(true); SC.next = 0; SC.crashAt = Infinity; for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
 function rivalMesh(t){
+  if (t.sc){
+    const group = new THREE.Group(), low = new THREE.Group();
+    if (SC_GLB){ const root = SC_GLB.clone(true); root.rotation.y = Math.PI; low.add(root); }
+    scLampMeshes(low); low.userData.wing = new THREE.Object3D(); group.add(low);
+    return {group, low, hi: null};
+  }
   const e = {t}, group = new THREE.Group(), low = farCar(t);
     let hi = null;
     if (bodyModel(e.t) && quality.cars > 0){
@@ -4695,7 +4736,7 @@ $('setupRows').onclick = e => {
 };
 $('setupReset').onclick = () => { for (const [k] of SETUP_ROWS) SETUP[k] = 0; saveSetup(); showSetup(); };
 $('setupClose').onclick = () => $('setup').style.display = 'none';
-const teamCards = () => cards($('teams'), TEAMS, t => `${teamBadge(t)}<span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, Math.max(0, TEAMS.indexOf(team)));
+const teamCards = () => cards($('teams'), [...TEAMS, SC_DRIVE], t => t.sc ? `${teamBadge(t)}<span>${t.name}<br><small>управляй сам</small></span>` : `${teamBadge(t)}<span>${t.name}<br><small>#${t.num}</small></span>`, t => team = t, team.sc ? TEAMS.length : Math.max(0, TEAMS.indexOf(team)));
 teamCards();
 const CLASSES = [
   {id:'f1',  name:'Формула', sub:'открытые колёса, DRS', teams:F1_TEAMS,  phys:{engine:1500, traction:12, drag:0.00165, gripAero:0.0042}},
@@ -4745,48 +4786,53 @@ async function startSession(){
   mode = nextMode || pickedMode; nextMode = null;
   if (net.live && mode.quali) mode = {...mode, laps: mode.quali, quali: 0};    // вдвоём — сразу гонка
   if (net.live && mode.champ) mode = {...mode, champ: false};
+  if (team.sc && !net.live && (mode.laps || mode.champ || mode.quali)){ mode = MODES[0]; setTimeout(() => flash('Сейфти-кар: только практика или игра с другом', '#ffd400'), 300); }
   if (mode.champ){ champ = loadChamp(); if (champ.round >= TRACK_DEFS.length) champ = newChamp(); }
   trackDef = mode.champ ? TRACK_DEFS[champ.round] : pickedTrack;
   $('resNext').style.display = 'none';
-  const pair = () => [...new Set([team.name, friendTeam().name])];
-  const farNames = () => net.live ? pair() : mode.laps ? null : [team.name];
+  const mine = team.sc ? TEAMS[0].name : team.name;          // сейфти-кар не из списка команд
+  const pair = () => [...new Set([team, friendTeam()].map(t => t.sc ? mine : t.name))];
+  const farNames = () => net.live ? pair() : mode.laps ? null : [mine];
   if (classId === 'gt3') await Promise.all((farNames() || Object.keys(GT3_FILES)).map(loadTeamLod));
   if (classId === 'lmp') await Promise.all((farNames() || Object.keys(LMP_FILES)).map(loadTeamLod));
   if (classId === 'gt4') await Promise.all((farNames() || Object.keys(GT4_FILES)).map(loadTeamLod));
   if (classId === 'gt4' && quality.cars > 0){
     startSound();
-    const names = net.live ? pair() : mode.laps ? Object.keys(GT4_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps ? Object.keys(GT4_FILES) : [mine];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
-    await Promise.all([...names.map(loadGt4), loadGt4Player(team.name)]);
+    await Promise.all([...names.map(loadGt4), loadGt4Player(mine)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'cup'){
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
-    await loadCup(net.live ? pair() : mode.laps ? CUP_TEAMS.map(v => v.name) : [team.name], team.name);
+    await loadCup(net.live ? pair() : mode.laps ? CUP_TEAMS.map(v => v.name) : [mine], mine);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'gt3' && quality.cars > 0){
     startSound();
-    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(GT3_FILES) : [mine];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
-    await Promise.all([...names.map(loadGt3), loadGt3Player(team.name), team.name === 'Ferrari' ? loadFerrariSw() : null]);
+    await Promise.all([...names.map(loadGt3), loadGt3Player(mine), mine === 'Ferrari' ? loadFerrariSw() : null]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'lmp' && quality.cars > 0){
     startSound();
-    const names = net.live ? pair() : mode.laps ? Object.keys(LMP_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps ? Object.keys(LMP_FILES) : [mine];
     const label = $('go').textContent; $('go').textContent = 'Загрузка машин…'; $('go').disabled = true;
-    await Promise.all([...names.map(loadLmp), loadLmpPlayer(team.name)]);
+    await Promise.all([...names.map(loadLmp), loadLmpPlayer(mine)]);
     $('go').textContent = label; $('go').disabled = false;
   }
   if (classId === 'f1'){                        // модели команд качаются перед заездом
     startSound();
-    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [team.name];
+    const names = net.live ? pair() : mode.laps && quality.cars > 0 ? Object.keys(TEAM_FILES) : [mine];
     const label = $('go').textContent; $('go').textContent = 'Загрузка болидов…'; $('go').disabled = true;
-    const far = net.live || mode.laps ? (net.live ? pair() : Object.keys(TEAM_FILES)) : [team.name];
+    const far = net.live || mode.laps ? (net.live ? pair() : Object.keys(TEAM_FILES)) : [mine];
     await Promise.all([...names.map(loadTeamCar), ...far.map(loadTeamLod)]);
     $('go').textContent = label; $('go').disabled = false;
   }
+  document.body.classList.toggle('gt', isGt() || !!team.sc);      // у сейфти-кара нет DRS и батареи
+  if (team.sc || (net.live && net.friendTi === -1)) await loadScModel();
+  Object.assign(PHYS, CLASSES.find(c => c.id === classId).phys, team.sc ? CLASSES[2].phys : {});   // сейфти-кар едет как купе GT3
   if (tilt.on) useTilt();
   if (matchMedia('(pointer:coarse)').matches) goFullscreen();
   startSound();
@@ -5191,7 +5237,7 @@ function drawMirror(){
 }
 // ---------- гараж: машина на подиуме крупным планом ----------
 let garage = null;
-const loadShow = t => classId === 'f1' ? loadTeamCar(t.name) : classId === 'gt3' ? Promise.all([loadGt3(t.name), loadGt3Player(t.name), t.name === 'Ferrari' ? loadFerrariSw() : null])
+const loadShow = t => t.sc ? loadScModel() : classId === 'f1' ? loadTeamCar(t.name) : classId === 'gt3' ? Promise.all([loadGt3(t.name), loadGt3Player(t.name), t.name === 'Ferrari' ? loadFerrariSw() : null])
   : classId === 'lmp' ? Promise.all([loadLmp(t.name), loadLmpPlayer(t.name)]) : classId === 'cup' ? loadCup([t.name], t.name) : Promise.all([loadGt4(t.name), loadGt4Player(t.name)]);
 function openGarage(){
   const group = new THREE.Group(); group.position.copy(T.S[2]); group.position.y += 160;
@@ -5217,7 +5263,7 @@ async function showInGarage(){
   if (g.model.userData.ext){ g.model.userData.ext.visible = true; for (const o of g.model.userData.inner) o.visible = false; }   // в гараже — настоящая модель
   $('gSub').textContent = 'крути машину пальцем';
 }
-function stepGarage(d){ team = TEAMS[(TEAMS.indexOf(team) + d + TEAMS.length) % TEAMS.length]; showInGarage(); }
+function stepGarage(d){ const list = [...TEAMS, SC_DRIVE]; team = list[(list.indexOf(team) + d + list.length) % list.length]; showInGarage(); }
 function closeGarage(){
   if (!garage) return;
   if (garage.model) freeObject(garage.model);
@@ -5519,7 +5565,7 @@ $('teams').addEventListener('click', () => netSend({t: 'hello', ti: TEAMS.indexO
 
 const pickCard = (id, i) => $(id).children[i]?.click();
 async function netData(m){
-  if (m.t === 'hello') net.friendTi = Math.max(0, num(m.ti) | 0);
+  if (m.t === 'hello') net.friendTi = Math.max(-1, num(m.ti) | 0);
   else if (m.t === 'ready'){ net.ready = true; netGo(); }
   else if (m.t === 'go' && !net.host){
     race.lightsAt = performance.now() + 1500; race.goAt = race.lightsAt + THREE.MathUtils.clamp(num(m.wait, 6000), 5000, 8000);
@@ -5528,11 +5574,11 @@ async function netData(m){
     if ($('menu').classList.contains('busy')) return;
     const myTeam = TEAMS.indexOf(team), c = CLASSES.findIndex(x => x.id === m.c);
     if (c < 0) return;
-    if (CLASSES[c].id !== classId){ pickCard('classes', c); pickCard('teams', myTeam < TEAMS.length ? myTeam : 0); }
+    if (CLASSES[c].id !== classId){ pickCard('classes', c); pickCard('teams', myTeam < 0 ? TEAMS.length : myTeam < TEAMS.length ? myTeam : 0); }
     pickCard('tracks', TRACK_DEFS.findIndex(x => x.id === m.tr));
     pickCard('modes', MODES.findIndex(x => x.id === m.m));
     pickCard('weather', WEATHERS.findIndex(x => x.id === m.w));
-    net.friendTi = Math.max(0, num(m.ti) | 0);
+    net.friendTi = Math.max(-1, num(m.ti) | 0);
     netSend({t: 'hello', ti: TEAMS.indexOf(team)});
     await runStart();
     if (mode.laps) netSend({t: 'ready'});
@@ -5558,6 +5604,7 @@ function nameTag(text){
   return sp;
 }
 function friendTeam(){
+  if (net.friendTi === -1) return {...SC_DRIVE};
   const i = net.friendTi < TEAMS.length ? net.friendTi : 0, t = TEAMS[i];
   return t === team ? {...t, num: t.num + 1} : {...t};
 }
