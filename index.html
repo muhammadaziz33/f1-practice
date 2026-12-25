@@ -119,7 +119,9 @@
   #editBar p{margin:0}
   #editBar button:disabled{opacity:.35}
   body.editbtn.wide.touchui #tr{display:grid !important}
-  body.wide.podium #results{left:auto;top:0;width:46%;max-height:none}
+  body.wide.podium #results{left:auto;top:0;width:42%;max-height:none}
+  body.wide.podium #results pre{font-size:11px}
+  body.podium #results{overflow-x:hidden}
   .sw.logo{width:44px;height:36px;background:#2a2c36;border-bottom:3px solid;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .sw.logo img{max-width:40px;max-height:30px}
   @media (pointer:fine) and (max-height:520px){#map{width:96px;height:96px}#info{bottom:134px;font-size:11px;line-height:1.3}}
@@ -164,7 +166,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="replayBtn">▶ Повтор гонки</button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1627';
+const BUILD = '1225-1644';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -209,7 +211,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1627</div>
+  <div class="credit">Версия 1225-1644</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели northern_english_male (CC BY-SA 4.0), ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -3852,62 +3854,164 @@ function clearPodium(){
   camera.clearViewOffset(); camera.updateProjectionMatrix();
   if (!podium) return;
   scene.remove(podium.group); freeObject(podium.group); podium = null;
+  if (SC.group) SC.group.visible = true;
+  applyWeather();                                              // вернуть небо и туман трассы
   if (car) car.visible = true;
   document.body.classList.remove('podium');
 }
 function buildPodium(top){
   clearPodium();
-  const group = new THREE.Group(), i = 2;
-  group.position.copy(T.S[i]); group.position.y += bankAt(i, 0); group.rotation.y = yawAt(i);        // +Z смотрит назад, на камеру
-  const white = new THREE.MeshStandardMaterial({color: 0xf0f0f2, roughness: .5});
-  const spots = [[0, 1.3, 0xffd700], [-2.3, .9, 0xc9ced3], [2.3, .6, 0xcd7f32]];
+  const group = new THREE.Group(), i = 2, FLOOR = .9;
+  group.position.copy(T.S[i]); group.position.y += 160; group.rotation.y = yawAt(i);   // отдельная арена высоко над трассой: арки и трибуны не загораживают
+  const std = (color, rough = .5, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({color, roughness: rough, metalness: metal, ...extra});
+  const glow = color => new THREE.MeshBasicMaterial({color, toneMapped: false});
+  const add = (geo, mat, x, y, z, parent = group) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const box = (w, h, d, mat, x, y, z, parent) => add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
+  const light = hexColor => new THREE.Color(hexColor).getHSL({}).l > .6 ? '#111111' : '#ffffff';
+  // пол арены: тёмный, с блеском, и светящееся кольцо
+  add(new THREE.CircleGeometry(16, 64), std(0x0b0c11, .32, .6), 0, -.02, 0).rotation.x = -Math.PI/2;
+  add(new THREE.RingGeometry(10.9, 11.05, 96), glow(0xe10600), 0, 0, 0).rotation.x = -Math.PI/2;
+  // сцена: настил, красная дорожка и светящаяся кромка
+  const black = std(0x101116, .7), white = std(0xf2f2f4, .35, .1), chrome = std(0xbfc5cf, .25, .9), red = std(0xb30f18, .85);
+  box(11, FLOOR, 4.2, black, 0, FLOOR/2, -.2);
+  box(11, .03, 1.5, red, 0, FLOOR + .015, 1.15);
+  box(11.02, .08, .06, glow(0xe10600), 0, FLOOR - .06, 1.93);
+  for (let k = 0; k < 2; k++) box(3, .3*(2 - k), .35, black, 0, .15*(2 - k), 2.08 + k*.35);   // ступеньки
+  const spots = [[0, 1.3, 0xffd35a], [-2.35, .9, 0xd6dbe2], [2.35, .62, 0xd9925a]], people = [], sprays = [], flags = [];
   top.forEach((e, n) => {
-    const [x, h, medal] = spots[n], t = TEAMS.find(v => v.name === e.name) || team;
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 1.6), white); stand.position.set(x, h/2, 0); group.add(stand);
-    const num = textPlane(String(n + 1), .7, Math.min(.6, h*.7), '#111111'); num.position.set(x, h/2, .81); group.add(num);
-    const who = {...t, num: e.num};
-    const man = person(who, 'win', true) || mechanic(t); man.position.set(x, h, 0); man.rotation.y = Math.PI; group.add(man);   // лицом к камере
-    const gold = new THREE.MeshStandardMaterial({color: medal, metalness: 1, roughness: .25});
-    const cup = new THREE.Group(); cup.position.set(x + .58, h + 1.98, .05); group.add(cup);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.19, .07, .3, 16, 1, true), gold); gold.side = THREE.DoubleSide; bowl.position.y = .22; cup.add(bowl);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .1, .16, 10), gold); cup.add(stem);
-    const name = textPlane(`${who_(who)} #${e.num}`, 2.1, .34, new THREE.Color(t.p).getHSL({}).l > .6 ? '#111111' : '#ffffff', hex(t.p)); name.position.set(x, h + 2.45, 0); group.add(name);
-    const badge = logoPlane(t.name, .48); badge.position.set(x, h + 2.93, .02); group.add(badge);
+    const [x, h, medal] = spots[n], t = TEAMS.find(v => v.name === e.name) || team, who = {...t, num: e.num};
+    // тумба: белый корпус, полоса цвета команды, хромированный верх и крупный номер
+    box(2.2, h, 1.5, white, x, FLOOR + h/2, -.1);
+    box(2.22, .12, 1.52, std(t.p, .4, .2), x, FLOOR + h*.16, -.1);
+    box(2.28, .06, 1.58, chrome, x, FLOOR + h + .03, -.1);
+    const size = Math.min(.62, h*.6);
+    add(new THREE.CircleGeometry(size*.62, 32), std(medal, .3, .8), x, FLOOR + h*.6, .66);
+    const num = textPlane(String(n + 1), size*.7, size*.8, '#111111'); num.position.set(x, FLOOR + h*.6, .67); group.add(num);
+    const man = person(who, 'win', true) || mechanic(t); man.position.set(x, FLOOR + h + .06, -.1); man.rotation.y = Math.PI; group.add(man);   // лицом к камере
+    people.push({man, y: man.position.y, phase: n*2.1});
+    // кубок: чаша на ножке с двумя ручками, стоит перед пилотом
+    const gold = std(medal, .18, 1, {side: THREE.DoubleSide}), cup = new THREE.Group(), k = n === 0 ? 1 : .82;
+    cup.position.set(x + .62, FLOOR + h + .06, .35); cup.scale.setScalar(k); group.add(cup);
+    const profile = [[0,0],[.17,0],[.17,.05],[.06,.09],[.04,.26],[.07,.3],[.15,.36],[.21,.5],[.23,.66],[.25,.68]].map(p => new THREE.Vector2(...p));
+    add(new THREE.LatheGeometry(profile, 24), gold, 0, 0, 0, cup);
+    for (const side of [-1, 1]){ const ear = add(new THREE.TorusGeometry(.11, .022, 8, 20, Math.PI), gold, side*.21, .52, 0, cup); ear.rotation.z = -side*Math.PI/2; }
+    // бутылка шампанского и брызги
+    const bottle = new THREE.Group(); bottle.position.set(x - .58, FLOOR + h + .06, .4); group.add(bottle);
+    add(new THREE.CylinderGeometry(.09, .09, .34, 14), std(0x123d22, .15, .4), 0, .17, 0, bottle);
+    add(new THREE.CylinderGeometry(.032, .085, .16, 12), std(0x123d22, .15, .4), 0, .42, 0, bottle);
+    add(new THREE.CylinderGeometry(.036, .036, .09, 12), std(0xd9b44a, .25, 1), 0, .54, 0, bottle);
+    sprays.push({from: new THREE.Vector3(x - .58, FLOOR + h + .65, .4), side: n === 1 ? 1 : n === 2 ? -1 : (Math.random() < .5 ? 1 : -1), delay: n*.7});
+    const plate = textPlane(`${who_(who)} #${e.num}`, 2.05, .34, light(t.p), hex(t.p)); plate.position.set(x, FLOOR + .2, 1.92); group.add(plate);
+    const badge = logoPlane(t.name, .46); badge.position.set(x, FLOOR + h + 2.45, -.1); group.add(badge);
+    // флаг команды на флагштоке за сценой
+    const fx = x*1.05;
+    add(new THREE.CylinderGeometry(.03, .03, 2.2, 8), chrome, fx - .55, 5.6, -1.9);
+    const cloth = add(new THREE.PlaneGeometry(1.1, .65, 16, 4), std(t.p, .8, 0, {side: THREE.DoubleSide}), fx, 6.3, -1.9);
+    flags.push({cloth, base: cloth.geometry.attributes.position.array.slice(), phase: n*1.7});
   });
-  const back = new THREE.Mesh(new THREE.BoxGeometry(9, 5.4, .2), new THREE.MeshStandardMaterial({color: 0x15161c, roughness: .8}));
-  back.position.set(0, 2.7, -1.3); group.add(back);
-  const title = textPlane('ПОДИУМ', 4, .7, '#ffd400'); title.position.set(0, 4.95, -1.18); group.add(title);
-  // конфетти
-  const N = 500, pos = new Float32Array(N*3), col = new Float32Array(N*3), c = new THREE.Color();
-  for (let k = 0; k < N; k++){
-    pos.set([(Math.random()-.5)*10, Math.random()*6, (Math.random()-.5)*4 + .5], k*3);
-    c.setHSL(Math.random(), .9, .6); col.set([c.r, c.g, c.b], k*3);
+  // задник: щит с названием трассы и значками команд
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
+  const g2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const paint = imgs => {
+    const grad = g2.createLinearGradient(0, 0, 0, 512); grad.addColorStop(0, '#1b1e2b'); grad.addColorStop(1, '#0b0c12');
+    g2.fillStyle = grad; g2.fillRect(0, 0, 1024, 512);
+    imgs.forEach((img, k) => {
+      for (let row = 0; row < 5; row++) for (let col = 0; col < 6; col++){
+        if ((row*6 + col) % imgs.length !== k || (row === 0 && col > 0 && col < 5)) continue;
+        const sc = Math.min(96/img.width, 52/img.height), w = img.width*sc, h = img.height*sc;
+        g2.globalAlpha = .55; g2.drawImage(img, 85 + col*171 - w/2 + (row % 2)*22, 62 + row*100 - h/2, w, h); g2.globalAlpha = 1;
+      }
+    });
+    g2.fillStyle = '#e10600'; g2.fillRect(0, 500, 1024, 12);
+    g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.font = '900 54px system-ui,sans-serif';
+    g2.fillText(trackDef.name.toUpperCase(), 512, 58, 660);
+    tex.needsUpdate = true;
+  };
+  paint([]);
+  const urls = [...new Set(TEAMS.map(t => logoUrl(t.name)).filter(Boolean))];
+  Promise.all(urls.map(u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; }))).then(list => paint(list.filter(Boolean)));
+  box(11, 4.6, .15, black, 0, FLOOR + 2.3, -2.25);
+  add(new THREE.PlaneGeometry(10.6, 4.4), new THREE.MeshBasicMaterial({map: tex, toneMapped: false}), 0, FLOOR + 2.3, -2.16);
+  const title = textPlane('ПОДИУМ', 3.6, .66, '#ffd400'); title.position.set(0, 5.93, -.12); group.add(title);
+  // ферма с прожекторами и лучами света
+  const beam = new THREE.MeshBasicMaterial({color: 0xfff1c4, transparent: true, opacity: .075, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
+  for (const x of [-5.55, 5.55]) box(.16, 5.4, .16, chrome, x, 2.7, -.2);
+  box(11.3, .14, .14, chrome, 0, 5.45, -.2);
+  for (const x of [-4.2, -2.35, 0, 2.35, 4.2]){
+    add(new THREE.CylinderGeometry(.1, .16, .26, 12), black, x, 5.28, -.1);
+    add(new THREE.SphereGeometry(.085, 10, 8), glow(0xfff6d8), x, 5.14, -.1);
+    add(new THREE.ConeGeometry(.85, 3.7, 20, 1, true), beam, x, 3.3, -.1);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const confetti = new THREE.Points(geo, new THREE.PointsMaterial({size: .09, vertexColors: true})); group.add(confetti);
-  scene.add(group); podium = {group, confetti};
+  // болиды призёров: победитель перед сценой, остальные по бокам
+  [[0, 3.9, Math.PI/2], [-6.6, 1.8, Math.PI - .65], [6.6, 1.8, Math.PI + .65]].slice(0, top.length).forEach(([x, z, ry], n) => {
+    const t = TEAMS.find(v => v.name === top[n].name) || team, m = rivalMesh(t);
+    if (m.hi){ m.hi.visible = true; m.low.visible = false; }
+    m.group.position.set(x, 0, z); m.group.rotation.y = ry; group.add(m.group);
+  });
+  // конфетти и шампанское
+  const cloud = (count, size, colored) => {
+    const pos = new Float32Array(count*3), col = new Float32Array(count*3), c = new THREE.Color();
+    for (let k = 0; k < count; k++){
+      if (colored){ pos.set([(Math.random()-.5)*11, Math.random()*6 + .5, (Math.random()-.5)*4 + .6], k*3); c.setHSL(Math.random(), .9, .6); }
+      else c.setRGB(1, .96, .82);
+      col.set([c.r, c.g, c.b], k*3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({size, vertexColors: true, transparent: true, opacity: colored ? 1 : .85}));
+    pts.frustumCulled = false; group.add(pts); return pts;
+  };
+  const confetti = cloud(600, .085, true);
+  sprays.forEach(s => { s.points = cloud(160, .05, false); s.life = Array.from({length: 160}, (_, k) => -k/160*1.2); s.vel = new Float32Array(480); });
+  scene.add(group); podium = {group, confetti, people, sprays, flags, t: 0};
   document.body.classList.add('podium');
 }
 function updatePodium(dt){
-  const p = podium.confetti.geometry.attributes.position;
+  podium.t += dt;
+  const t = podium.t, p = podium.confetti.geometry.attributes.position;
   for (let k = 0; k < p.count; k++){
     let y = p.getY(k) - dt * (.7 + (k % 5) * .15);
-    if (y < 0) y += 6;
-    p.setY(k, y);
+    if (y < 0) y += 6.5;
+    p.setXY(k, p.getX(k) + Math.sin(t*2 + k)*dt*.25, y);
   }
   p.needsUpdate = true;
+  for (const m of podium.people) m.man.position.y = m.y + Math.max(0, Math.sin(t*3 + m.phase))*.09;   // пилоты подпрыгивают
+  for (const s of podium.sprays){
+    const a = s.points.geometry.attributes.position, on = (t + s.delay) % 6 < 3.4;                        // залпы шампанского
+    for (let k = 0; k < a.count; k++){
+      s.life[k] += dt;
+      if (s.life[k] < 0 || (s.life[k] > 1.2 && !on)){ a.setXYZ(k, 0, -9, 0); continue; }
+      if (s.life[k] > 1.2 || a.getY(k) < -5){
+        s.life[k] %= 1.2; a.setXYZ(k, s.from.x, s.from.y, s.from.z);
+        s.vel.set([s.side*(.6 + Math.random()*1.1), 2.4 + Math.random()*1.5, (Math.random() - .3)*.8], k*3);
+      }
+      s.vel[k*3+1] -= 6.5*dt;
+      a.setXYZ(k, a.getX(k) + s.vel[k*3]*dt, a.getY(k) + s.vel[k*3+1]*dt, a.getZ(k) + s.vel[k*3+2]*dt);
+    }
+    a.needsUpdate = true;
+  }
+  for (const f of podium.flags){
+    const a = f.cloth.geometry.attributes.position;
+    for (let k = 0; k < a.count; k++){ const x = f.base[k*3]; a.setZ(k, Math.sin(x*6 - t*5 + f.phase) * .09 * (x + .55)); }
+    a.needsUpdate = true; f.cloth.geometry.computeVertexNormals();
+  }
   if (car) car.visible = false;
   for (const b of race.bots) b.group.visible = false;
-  // камера смотрит чуть ниже подиума, чтобы под ним поместилась таблица
-  const aspect = camera.aspect, dist = Math.max(9, 7.5 / Math.max(aspect, .45));
-  camera.position.copy(podium.group.localToWorld(new THREE.Vector3(0, 2.6, dist)));
-  camera.lookAt(podium.group.localToWorld(new THREE.Vector3(0, aspect > 1.2 ? 1.5 : .4, 0)));
-  camera.fov = 55;
-  if (aspect > 1.2) camera.setViewOffset(1000 * aspect, 1000, 230 * aspect, 0, 1000 * aspect, 1000); else camera.clearViewOffset();
+  if (SC.group) SC.group.visible = false;
+  scene.background = nightSky(); wx.drops.visible = false;
+  if (scene.fog){ scene.fog.color.set('#05070c'); scene.fog.near = 60; scene.fog.far = 300; }
+  // камера медленно обходит сцену; таблица занимает правую часть (широкий экран) или низ (узкий)
+  const wide = document.body.classList.contains('wide'), aspect = camera.aspect, tan = Math.tan(THREE.MathUtils.degToRad(20));
+  const dist = wide ? Math.max(6.4 / (2*tan), 8.8 / (2*tan*aspect*.58)) : Math.max(6.4 / (2*tan*.54), 7.2 / (2*tan*aspect));
+  const a = Math.sin(t*.22) * .34;
+  camera.position.copy(podium.group.localToWorld(new THREE.Vector3(Math.sin(a)*dist, 2.9 + dist*.07 + Math.sin(t*.13)*.3, Math.cos(a)*dist)));
+  camera.lookAt(podium.group.localToWorld(new THREE.Vector3(0, 2.7, 0)));
+  camera.fov = 40;
+  const fw = 1000*aspect;
+  camera.setViewOffset(fw, 1000, wide ? fw*.2 : 0, wide ? 0 : 230, fw, 1000);
   camera.updateProjectionMatrix();
   const c = podium.group.position;
-  sun.position.copy(c).add(new THREE.Vector3(-20, 60, 30)); sun.target.position.copy(c);
+  sun.position.copy(c).add(podium.group.localToWorld(new THREE.Vector3(-8, 18, 22)).sub(c)); sun.target.position.copy(c);
 }
 // ---------- карьера: тройка открывает следующий класс ----------
 const CAREER = ['gt4', 'cup', 'gt3', 'lmp', 'f1'];
