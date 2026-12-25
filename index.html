@@ -203,7 +203,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="replayBtn">▶ Повтор гонки</button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1958';
+const BUILD = '1225-2006';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -250,7 +250,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1958</div>
+  <div class="credit">Версия 1225-2006</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели northern_english_male (CC BY-SA 4.0), ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -265,7 +265,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <div class="credit">Монца: «Autodromo Nazionale Monza Circuit 2020», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
   <div class="credit">Яс Марина: «Yas Marina Circuit Abu Dhabi 2021», Tyler_Dave, Sketchfab, CC BY 4.0 (упрощена)</div>
   <div class="credit">GT4: Porsche 718 Cayman, McLaren Artura, Mercedes-AMG, Audi R8 (ddiaz-design), Aston Martin Vantage (outpiston): CC BY-NC-SA 4.0; BMW M4 (ddiaz-design): CC BY 4.0 · Sketchfab</div>
-  <div class="credit">Сейфти-кар: «2019 Mercedes-Benz AMG GTR Safety Car», outpiston, Sketchfab, CC BY-NC-SA 4.0</div>
+  <div class="credit">Сейфти-кар: «2019 Mercedes-Benz AMG GTR Safety Car», outpiston, Sketchfab, CC BY-NC-SA 4.0<br>Его салон: «Mercedes AMG GT BS Safety Car», DR1KING100K, Sketchfab, CC BY 4.0 (упрощён)</div>
   <div class="credit">Porsche 911 GT3 Cup (992): MattDoesBlender, Sketchfab, CC BY 4.0 (упрощён, ливрея своя)<br>Наклейки на ней: из модели «2010 Porsche 911 GT3 CUP», outpiston, Sketchfab, CC BY-NC-SA 4.0<br>Aston Martin Vantage GTE: ddiaz-design, Sketchfab, CC BY-NC-SA 4.0 (упрощён)<br>Прототип: «Le Mans Prototype», mudkipz321, Sketchfab, CC BY 4.0 (перекрашен и изменён)<br>Руль и сиденье: «Le mans Prototype (LMP1)», Pravat, Gumroad (изменены)<br>Звук V8: Williams FW32 (2010), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (вырезан и зациклен)<br>Болиды Ferrari SF-26, Red Bull RB22, McLaren MCL40, Mercedes W17, Aston Martin AMR26: Tyler_Dave, Sketchfab, CC BY 4.0 (уменьшены)<br>Звук V12: Lola-Aston Martin LMP1 (2009), запись Edvvc, Wikimedia Commons, CC BY-SA 3.0 (переработан в ровную петлю)</div>
   </details>
 </div>
@@ -3245,6 +3245,8 @@ function step(dt){
   if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * STEER_VIS, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
   updateWheel();
   car.userData.crumple?.value.set(st.dmg.wing, st.dmg.rear);
+  const sw = car.userData.scSwap;
+  if (sw?.cab){ const inside = st.cam === 1; sw.out.visible = !inside; sw.cab.visible = inside; if (sw.pivot) sw.pivot.visible = inside; for (const w of car.userData.wheels) w.g.visible = !inside; }
   car.userData.scLamps?.forEach((l, n) => l.material.color.setHex((Math.floor(performance.now() / 250) + n) % 2 ? 0xffa000 : 0x553300));
   car.userData.flap.rotation.x = st.drs ? -0.05 : -0.6;
   if (car.userData.canopy){ car.userData.canopy.visible = st.cam !== 1; car.userData.cabin.getObjectByName('shell').visible = st.cam === 1; }
@@ -3760,9 +3762,10 @@ const SC_SPEED = 42, SC_TEAM = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe
 // Mercedes-AMG GT R Safety Car (outpiston, CC BY-NC-SA 4.0); нос модели смотрит в +Z
 // им можно и самому управлять: в практике и в игре с другом
 const SC_DRIVE = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe10600, a: 0x151515, num: 0, sc: true};
-const SC_COCKPIT = {eye: [-.40, .99, .40], wheel: [-.43, .72, .03], screen: [-.43, .80, -.30, .1]};
-let SC_GLB = null;
-const loadScModel = async () => SC_GLB ||= await cupFile('safetycar');
+const SC_COCKPIT = {eye: [-.42, 1.06, .56], wheel: [-.43, .71, .06], screen: [-.425, .815, -.19, .2]};
+let SC_GLB = null, SC_CAB = null;
+// салон для вида из кокпита: из модели «Mercedes AMG GT BS Safety Car», DR1KING100K, CC BY 4.0 (упрощён, цвета свои)
+const loadScModel = async () => { [SC_GLB, SC_CAB] = await Promise.all([cupFile('safetycar'), cupFile('sc_cockpit')]); };
 const scLampMeshes = group => [-.33, .33].map(x => { const m = new THREE.Mesh(new THREE.BoxGeometry(.3, .085, .215), new THREE.MeshBasicMaterial({color: 0xffa000})); m.position.set(x, 1.375, .75); group.add(m); return m; });
 function scCar(){
   const car = new THREE.Group();
@@ -3772,12 +3775,16 @@ function scCar(){
   const ext = new THREE.Group(), holder = new THREE.Group(); ext.add(holder); car.add(ext);
   const wheels = [];
   if (SC_GLB){
-    const root = SC_GLB.clone(true); root.rotation.y = Math.PI; holder.add(root); car.updateMatrixWorld(true);
+    const root = SC_GLB.clone(true); root.rotation.y = Math.PI; holder.add(root);
+    let cab = null;
+    if (SC_CAB){ cab = SC_CAB.clone(true); cab.rotation.y = Math.PI; holder.add(cab); }
+    car.userData.scSwap = {out: root, cab};
+    car.updateMatrixWorld(true);
     const parts = {}, box = new THREE.Box3(), c = new THREE.Vector3();
     root.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = true;
-      if (/STEERING/.test(o.name)){ o.material = o.material.clone(); o.material.name = 'steer_cab'; }
+      if (!SC_CAB && /STEERING/.test(o.name)){ o.material = o.material.clone(); o.material.name = 'steer_cab'; }
       else if (/_TYRE_|_mm_wheel/.test(o.name)){ box.setFromObject(o).getCenter(c); (parts[(c.x > 0 ? 'R' : 'L') + (c.z < 0 ? 'F' : 'B')] ||= []).push(o); }
     });
     for (const key in parts){
@@ -3789,7 +3796,9 @@ function scCar(){
     }
   }
   const native = SC_GLB ? nativeCockpit(SC_DRIVE, car, ext, SC_COCKPIT) : null;
-  car.userData = {ext, inner: [], native, wheels, flap: new THREE.Object3D(), rain, flame, discMat: new THREE.MeshStandardMaterial(), scLamps: scLampMeshes(car)};
+  const scSwap = car.userData.scSwap;
+  if (scSwap?.cab){ scSwap.pivot = native?.pivot; scSwap.cab.visible = false; if (scSwap.pivot) scSwap.pivot.visible = false; }
+  car.userData = {scSwap, ext, inner: [], native, wheels, flap: new THREE.Object3D(), rain, flame, discMat: new THREE.MeshStandardMaterial(), scLamps: scLampMeshes(car)};
   return car;
 }
 async function loadSafetyCar(){
@@ -4832,6 +4841,7 @@ async function startSession(){
   }
   document.body.classList.toggle('gt', isGt() || !!team.sc);      // у сейфти-кара нет DRS и батареи
   if (team.sc || (net.live && net.friendTi === -1)) await loadScModel();
+  $('drs').style.display = team.sc ? 'none' : '';
   Object.assign(PHYS, CLASSES.find(c => c.id === classId).phys, team.sc ? CLASSES[2].phys : {});   // сейфти-кар едет как купе GT3
   if (tilt.on) useTilt();
   if (matchMedia('(pointer:coarse)').matches) goFullscreen();
