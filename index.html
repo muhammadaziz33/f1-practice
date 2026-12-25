@@ -156,7 +156,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1556';
+const BUILD = '1225-1602';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -200,7 +200,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1556</div>
+  <div class="credit">Версия 1225-1602</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -4599,7 +4599,7 @@ let lastT = performance.now(), menuT = buildTrack(TRACK_DEFS[0]);
 T = menuT; renderTrack(T); builtTrackId = TRACK_DEFS[0].id;
 applyQuality();
 // зеркало заднего вида: отдельная камера смотрит назад, картинка переворачивается как в настоящем зеркале
-const mirror = {rt: null, cam: new THREE.PerspectiveCamera(26, 3.4, .5, 400), scene: new THREE.Scene(), view: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)};
+const mirror = {size: new THREE.Vector2(), rt: null, cam: new THREE.PerspectiveCamera(26, 3.4, .5, 400), scene: new THREE.Scene(), view: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)};
 function drawMirror(){
   if (!prefs.mirror || st.cam !== 1 || !st.running || !car || podium || window.F1?.freeCam) return;
   if (!mirror.rt){
@@ -4617,12 +4617,14 @@ function drawMirror(){
   renderer.setRenderTarget(mirror.rt); renderer.render(scene, c); renderer.setRenderTarget(null);
   car.visible = true;
   // на узком телефоне середина занята панелями: зеркало встаёт слева под временем круга
-  const narrow = innerWidth < 600, flag = $('flag').style.display === 'block';
-  const w = Math.min(280, innerWidth*.46), h = w / 3.4, top = narrow ? (flag ? 184 : 150) : flag ? 188 : 82;
-  const left = narrow ? 12 : (innerWidth - w)/2;
+  // размер берём у самого холста: в повёрнутом режиме он не совпадает с окном
+  const size = renderer.getSize(mirror.size), W = size.x, H = size.y;
+  const narrow = W < 600, flag = $('flag').style.display === 'block';
+  const w = Math.min(280, W*.46), h = w / 3.4, top = narrow ? (flag ? 184 : 150) : flag ? 188 : 82;
+  const left = narrow ? 12 : (W - w)/2;
   const auto = renderer.autoClear; renderer.autoClear = false;
-  renderer.setViewport(left, innerHeight - top - h, w, h); renderer.render(mirror.scene, mirror.view);
-  renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = auto;
+  renderer.setViewport(left, H - top - h, w, h); renderer.render(mirror.scene, mirror.view);
+  renderer.setViewport(0, 0, W, H); renderer.autoClear = auto;
 }
 function frame(now){
   const dt = Math.min(0.033, (now - lastT) / 1000); lastT = now;
