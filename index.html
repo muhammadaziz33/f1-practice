@@ -156,7 +156,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1540';
+const BUILD = '1225-1546';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -200,7 +200,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1540</div>
+  <div class="credit">Версия 1225-1546</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -3106,49 +3106,75 @@ function beep(){
     o.connect(g).connect(audio.ctx.destination); o.start(t + at); o.stop(t + at + .08);
   });
 }
-function radioLine(text, me){
+// голос записан заранее (radio_en.wav, radio_ru.wav): синтеза речи в телефоне и в Telegram часто нет
+const VOICE = {"en":{"Safety car, safety car. No overtaking.":[0.0,2.973],"Green flag, green flag. Push now!":[3.023,2.395],"Yellow flag ahead. Careful.":[5.469,1.782],"Rain is coming. Think about tyres.":[7.301,2.303],"Rain is easing. Inters will work.":[9.654,2.095],"Rain is stopping, track is drying.":[11.799,1.951],"We have damage. Box, box. Box this lap.":[13.8,3.168],"Catch it!":[17.017,0.447],"Are you okay? Our race is over.":[17.514,1.921],"Lights out and away we go!":[19.485,1.637],"Great lap, that is your best!":[21.173,1.594],"Tyres are gone. Box this lap, box this lap.":[22.817,2.871],"Last lap. Give it everything!":[25.737,1.897],"Car right behind you.":[27.684,1.204],"Radio check.":[28.938,0.733],"Radio check. Good luck!":[29.721,1.521],"You are P":[31.292,0.512],"Gap to the car ahead":[31.854,1.131],"point":[33.035,0.405],"seconds.":[33.49,0.587],"Tyres at":[34.127,0.544],"percent.":[34.721,0.497],"Battery":[35.269,0.465],"Box this lap.":[35.784,0.83],"0":[36.664,0.447],"1":[37.161,0.354],"2":[37.565,0.299],"3":[37.914,0.317],"4":[38.281,0.374],"5":[38.705,0.438],"6":[39.193,0.407],"7":[39.65,0.452],"8":[40.153,0.289],"9":[40.491,0.432],"10":[40.974,0.296],"11":[41.32,0.474],"12":[41.844,0.423],"13":[42.316,0.524],"14":[42.891,0.557],"15":[43.498,0.515],"16":[44.063,0.573],"17":[44.685,0.666],"18":[45.402,0.45],"19":[45.902,0.562],"20":[46.514,0.487],"21":[47.05,0.748],"22":[47.849,0.716],"23":[48.615,0.703],"24":[49.368,0.753],"25":[50.17,0.817],"26":[51.037,0.786],"27":[51.873,0.833],"28":[52.756,0.652],"29":[53.457,0.789],"30":[54.296,0.452],"31":[54.798,0.722],"32":[55.569,0.7],"33":[56.32,0.688],"34":[57.057,0.738],"35":[57.845,0.801],"36":[58.696,0.771],"37":[59.517,0.817],"38":[60.384,0.636],"39":[61.07,0.763],"40":[61.883,0.484],"41":[62.417,0.735],"42":[63.202,0.713],"43":[63.965,0.7],"44":[64.716,0.75],"45":[65.516,0.814],"46":[66.38,0.784],"47":[67.213,0.83],"48":[68.094,0.649],"49":[68.793,0.776],"50":[69.619,0.456],"51":[70.125,0.726],"52":[70.901,0.704],"53":[71.654,0.691],"54":[72.396,0.741],"55":[73.187,0.805],"56":[74.041,0.774],"57":[74.865,0.82],"58":[75.735,0.64],"59":[76.425,0.782],"60":[77.257,0.499],"61":[77.806,0.771],"62":[78.628,0.749],"63":[79.427,0.737],"64":[80.214,0.787],"65":[81.051,0.851],"66":[81.951,0.82],"67":[82.821,0.867],"68":[83.737,0.686],"69":[84.473,0.812],"70":[85.336,0.577],"71":[85.963,0.843],"72":[86.856,0.812],"73":[87.719,0.799],"74":[88.568,0.85],"75":[89.468,0.913],"76":[90.431,0.883],"77":[91.365,0.929],"78":[92.344,0.749],"79":[93.143,0.901],"80":[94.093,0.378],"81":[94.521,0.633],"82":[95.204,0.612],"83":[95.866,0.599],"84":[96.515,0.649],"85":[97.214,0.712],"86":[97.977,0.682],"87":[98.709,0.728],"88":[99.487,0.547],"89":[100.085,0.675],"90":[100.809,0.489],"91":[101.349,0.721],"92":[102.12,0.699],"93":[102.869,0.687],"94":[103.606,0.736],"95":[104.392,0.8],"96":[105.242,0.769],"97":[106.061,0.815],"98":[106.927,0.635],"99":[107.612,0.777],"100":[108.439,0.722],"Copy, copy.":[109.212,0.983],"Copy, box this lap.":[110.245,1.439]},"ru":{"Сейфти-кар на трассе. Не обгоняй.":[0.0,2.023],"Зелёный флаг. Газуй!":[2.073,1.311],"Впереди авария, осторожно.":[3.434,1.507],"Начинается дождь. Думай про шины.":[4.992,1.942],"Дождь слабеет. Пригодятся промежуточные.":[6.984,2.396],"Дождь заканчивается, трасса сохнет.":[9.43,2.12],"Есть повреждения. Бокс, бокс.":[11.6,2.081],"Держи машину!":[13.731,0.606],"Ты в порядке? Гонка для нас закончена.":[14.386,2.212],"Старт! Поехали!":[16.649,1.152],"Отличный круг, лучший результат!":[17.851,1.824],"Шины износились, бокс на этом круге.":[19.725,1.829],"Последний круг. Всё отдаём!":[21.604,1.912],"Соперник прямо за тобой.":[23.566,1.326],"Связь есть.":[24.942,0.613],"Связь есть. Удачи!":[25.605,1.265],"Ты на позиции":[26.92,0.651],"До машины впереди":[27.621,0.918],"и":[28.59,0.046],"секунды.":[28.685,0.463],"Шины":[29.199,0.293],"процентов.":[29.542,0.666],"Батарея":[30.258,0.44],"Бокс, бокс.":[30.748,0.776],"0":[31.573,0.32],"1":[31.944,0.301],"2":[32.295,0.284],"3":[32.628,0.225],"4":[32.903,0.413],"5":[33.366,0.26],"6":[33.676,0.333],"7":[34.059,0.347],"8":[34.456,0.337],"9":[34.843,0.329],"10":[35.222,0.335],"11":[35.608,0.699],"12":[36.356,0.661],"13":[37.067,0.668],"14":[37.786,0.78],"15":[38.616,0.657],"16":[39.323,0.745],"17":[40.118,0.665],"18":[40.833,0.748],"19":[41.631,0.754],"20":[42.434,0.538],"21":[43.022,0.779],"22":[43.851,0.801],"23":[44.703,0.762],"24":[45.515,0.934],"25":[46.499,0.798],"26":[47.347,0.821],"27":[48.218,0.836],"28":[49.104,0.827],"29":[49.98,0.85],"30":[50.88,0.549],"31":[51.479,0.814],"32":[52.343,0.836],"33":[53.229,0.797],"34":[54.076,0.969],"35":[55.094,0.832],"36":[55.977,0.856],"37":[56.883,0.87],"38":[57.803,0.861],"39":[58.714,0.885],"40":[59.648,0.345],"41":[60.044,0.625],"42":[60.718,0.644],"43":[61.413,0.596],"44":[62.059,0.778],"45":[62.887,0.631],"46":[63.568,0.664],"47":[64.282,0.679],"48":[65.011,0.67],"49":[65.731,0.694],"50":[66.475,0.651],"51":[67.176,0.843],"52":[68.07,0.87],"53":[68.99,0.804],"54":[69.844,0.986],"55":[70.88,0.839],"56":[71.769,0.872],"57":[72.691,0.887],"58":[73.628,0.887],"59":[74.565,0.91],"60":[75.525,0.665],"61":[76.24,0.868],"62":[77.159,0.896],"63":[78.105,0.83],"64":[78.984,1.012],"65":[80.046,0.865],"66":[80.961,0.898],"67":[81.909,0.912],"68":[82.871,0.912],"69":[83.833,0.936],"70":[84.819,0.564],"71":[85.433,0.787],"72":[86.27,0.806],"73":[87.126,0.769],"74":[87.945,0.94],"75":[88.936,0.803],"76":[89.789,0.827],"77":[90.666,0.842],"78":[91.558,0.818],"79":[92.426,0.856],"80":[93.333,0.644],"81":[94.026,0.87],"82":[94.946,0.89],"83":[95.887,0.852],"84":[96.789,1.023],"85":[97.862,0.887],"86":[98.799,0.91],"87":[99.759,0.925],"88":[100.734,0.916],"89":[101.7,0.939],"90":[102.689,0.478],"91":[103.217,0.714],"92":[103.982,0.78],"93":[104.812,0.687],"94":[105.549,0.869],"95":[106.468,0.722],"96":[107.24,0.756],"97":[108.046,0.77],"98":[108.865,0.756],"99":[109.671,0.813],"100":[110.534,0.234],"Понял.":[110.818,0.279],"Понял, еду в боксы.":[111.146,1.08]}};
+const voiceBuf = {};
+let voiceEnd = 0, voiceNodes = [];
+function loadVoice(code){
+  return voiceBuf[code] ||= fetch(`radio_${code}.wav?v=1`).then(r => r.arrayBuffer()).then(d => audio.ctx.decodeAudioData(d)).catch(() => { voiceBuf[code] = null; return null; });
+}
+// фразы идут друг за другом через «рацию»: узкая полоса частот, хрип и лёгкий шум эфира
+async function speak(parts){
+  if (muted) return;
+  startSound(); if (!audio) return;
+  const ctx = audio.ctx, code = radioLang() === 1 ? 'en' : 'ru', buf = await loadVoice(code);
+  const marks = parts.map(t => VOICE[code][t]).filter(Boolean);
+  if (!buf || !marks.length) return;
+  const band = ctx.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1600; band.Q.value = .55;
+  const grit = ctx.createWaveShaper(); grit.curve = Float32Array.from({length: 512}, (_, i) => Math.tanh((i/255.5 - 1)*2.4));
+  const vol = ctx.createGain(); vol.gain.value = .85; band.connect(grit).connect(vol).connect(ctx.destination);
+  let at = Math.max(ctx.currentTime + .2, voiceEnd);
+  const start = at;
+  for (const [from, len] of marks){
+    const n = ctx.createBufferSource(); n.buffer = buf; n.connect(band); n.start(at, from, len); voiceNodes.push(n); at += len + .04;
+  }
+  const hiss = ctx.createBufferSource(), hg = ctx.createGain(); hiss.buffer = audio.noiseBuf; hiss.loop = true; hg.gain.value = .012;
+  hiss.connect(hg).connect(band); hiss.start(start - .05); hiss.stop(at + .05); voiceNodes.push(hiss);
+  voiceEnd = at + .25;
+  if (voiceNodes.length > 80) voiceNodes.splice(0, 40);
+}
+function radioLine(text, me, parts){
   const box = $('radio'), now = performance.now(), en = radioLang() === 1;
   if (now > radioUntil) box.innerHTML = '';
   const d = document.createElement('div'); d.className = me ? 'me' : '';
   d.innerHTML = `<b>📻 ${me ? (en ? 'Me:' : 'Я:') : (en ? 'Engineer' : 'Инженер') + ':'}</b> ${escHtml(text)}`;
   box.appendChild(d); while (box.children.length > 3) box.firstChild.remove();
-  box.style.display = 'block'; radioUntil = now + 4500;
-  clearTimeout(radioTimer); radioTimer = setTimeout(() => box.style.display = 'none', 4500);
-  const sp = window.speechSynthesis;
-  if (muted || !sp) return;
-  const u = new SpeechSynthesisUtterance(text); u.lang = en ? 'en-GB' : 'ru-RU'; u.rate = 1.1; u.pitch = me ? 1.15 : .85;
-  sp.speak(u);
+  box.style.display = 'block'; radioUntil = now + 5000;
+  clearTimeout(radioTimer); radioTimer = setTimeout(() => box.style.display = 'none', 5000);
+  speak(parts || [text]);
 }
 // pair = [по-русски, по-английски]; reply — чем ответит пилот
-function say(pair, reply, always){
+function say(pair, reply, always, parts){
   if (!prefs.radio) return;
   const now = performance.now(), i = radioLang();
   if (!always && now < (saidAt[pair[0]] || 0)) return;
   saidAt[pair[0]] = now + 20000;
-  beep(); radioLine(pair[i]);
+  beep(); radioLine(pair[i], false, parts?.[i]);
   if (reply) setTimeout(() => { if (st.running) radioLine(REPLY[reply][i], true); }, 1400);
 }
-function hush(){ saidAt = {}; radioUntil = 0; clearTimeout(radioTimer); $('radio').style.display = 'none'; window.speechSynthesis?.cancel(); }
+function hush(){ saidAt = {}; radioUntil = 0; clearTimeout(radioTimer); $('radio').style.display = 'none'; for (const n of voiceNodes) try { n.stop(); } catch(e){} voiceNodes = []; voiceEnd = 0; }
 // кнопка «Радио»: доклад инженера
 function radioReport(){
   if (!st.running || st.out) return;
   press('radio');
   if (!prefs.radio) return;
+  // в каждом списке: [что написать, из каких записей сложить голос]
   const ru = [], en = [], tyres = Math.round((1 - st.wear) * 100);
+  const add = (r, rp, e, ep) => { ru.push([r, rp]); en.push([e, ep]); };
   if (mode.laps && race.started){
     const me = playerProgress(), others = race.bots.filter(b => b.finish == null), ahead = others.filter(b => b.d > me);
     const pos = race.bots.filter(b => b.d > me).length + 1;
-    ru.push(`Ты на позиции ${pos}.`); en.push(`You are P${pos}.`);
+    add(`Ты на позиции ${pos}.`, ['Ты на позиции', `${pos}`], `You are P${pos}.`, ['You are P', `${pos}`]);
     if (ahead.length){
-      const gap = (Math.min(...ahead.map(b => b.d)) - me) / Math.max(st.speed, 40);
-      ru.push(`До машины впереди ${gap.toFixed(1)} секунды.`); en.push(`Gap to the car ahead ${gap.toFixed(1)} seconds.`);
+      const gap = Math.min(99.9, (Math.min(...ahead.map(b => b.d)) - me) / Math.max(st.speed, 40)).toFixed(1), [a, b] = gap.split('.');
+      add(`До машины впереди ${gap} секунды.`, ['До машины впереди', a, 'и', b, 'секунды.'], `Gap to the car ahead ${gap} seconds.`, ['Gap to the car ahead', a, 'point', b, 'seconds.']);
     }
   }
-  ru.push(`Шины ${tyres} процентов.`); en.push(`Tyres at ${tyres} percent.`);
-  if (!isGt()){ const e = Math.round(st.ers * 100); ru.push(`Батарея ${e} процентов.`); en.push(`Battery ${e} percent.`); }
+  add(`Шины ${tyres} процентов.`, ['Шины', `${tyres}`, 'процентов.'], `Tyres at ${tyres} percent.`, ['Tyres at', `${tyres}`, 'percent.']);
+  if (!isGt()){ const e = Math.round(st.ers * 100); add(`Батарея ${e} процентов.`, ['Батарея', `${e}`, 'процентов.'], `Battery ${e} percent.`, ['Battery', `${e}`, 'percent.']); }
   const box = st.wear > .55;
-  if (box){ ru.push('Бокс, бокс.'); en.push('Box this lap.'); }
-  say([ru.join(' '), en.join(' ')], box ? 'box' : 'copy', true);
+  if (box) add('Бокс, бокс.', ['Бокс, бокс.'], 'Box this lap.', ['Box this lap.']);
+  say([ru.map(x => x[0]).join(' '), en.map(x => x[0]).join(' ')], box ? 'box' : 'copy', true, [ru.flatMap(x => x[1]), en.flatMap(x => x[1])]);
 }
 // то, о чём на экране не пишут: шины, последний круг, соперник сзади
 let engNext = 0;
