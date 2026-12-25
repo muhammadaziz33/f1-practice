@@ -132,6 +132,12 @@
   #records p{opacity:.6;font-size:12px}
   @media (max-width:600px){#records table{font-size:11px}#records th,#records td{padding:6px 3px}#records small{font-size:9px}}
   #records button,#recOpen{border:0;border-radius:10px;padding:11px 22px;font-weight:700;background:#2a2d38;color:#fff;cursor:pointer;margin:8px}
+  #langs{display:flex;gap:6px;justify-content:center}
+  #langs button{border:0;border-radius:9px;padding:8px 16px;font-weight:700;background:#2a2d38;color:#fff;cursor:pointer}
+  #langs button.sel{background:#e10600}
+  #radio{position:fixed;left:50%;top:36%;transform:translateX(-50%);z-index:5;display:none;pointer-events:none;width:max-content;max-width:min(80vw,420px);background:rgba(8,10,16,.82);border-left:4px solid #2f7bff;border-radius:8px;padding:7px 12px;color:#fff;font-size:13px;line-height:1.4}
+  #radio b{color:#7fb0ff}
+  #radio .me b{color:#ffd400}
 </style>
 </head>
 <body>
@@ -144,12 +150,13 @@
 <div id="speed" class="panel"><b id="kmh">0</b>км/ч · <span id="gear">N</span><div id="rpm"></div></div>
 <canvas id="map" width="300" height="300"></canvas>
 <div class="touch" id="tl"><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="wheel" aria-label="Руль"><canvas width="384" height="384"></canvas></button></div>
-<div class="touch" id="tc"><button data-k="cam">🎥</button><button data-k="snd">🔊</button><button data-k="tyre">PIT</button><button data-k="menu">☰</button><button data-k="zero" class="zero">⊙</button></div>
+<div class="touch" id="tc"><button data-k="cam">🎥</button><button data-k="snd">🔊</button><button data-k="tyre">PIT</button><button data-k="menu">☰</button><button data-k="radio">📻</button><button data-k="zero" class="zero">⊙</button></div>
 <div class="touch" id="tr"><button data-k="ers">ERS</button><button data-k="drs">DRS</button><button data-k="brake">⏬</button><button data-k="gas">⏫</button></div>
+<div id="radio"></div>
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1533';
+const BUILD = '1225-1540';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -160,6 +167,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
 </script>
 <div id="menu">
   <h1>F1 Practice</h1>
+  <div id="langs"><button data-lang="ru">Русский</button><button data-lang="en">English</button></div>
   <p>W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа; в кокпите так можно осмотреться, двойной тап — смотреть прямо. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.</p>
   <h2>Класс</h2>
   <div class="grid" id="classes"></div>
@@ -192,7 +200,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1533</div>
+  <div class="credit">Версия 1225-1540</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -235,6 +243,33 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+// ======================= ЯЗЫК =======================
+// игра написана по-русски; английский накладывается поверх: на тексты страницы и на надписи на холстах
+let lang = 'ru';
+try { if (localStorage.getItem('f1p_lang') === 'en') lang = 'en'; } catch(e){}
+const EN = new Map([["↺ Вернуться на трассу", "↺ Back to track"], ["км/ч", "km/h"], [" км", " km"], ["В меню", "Menu"], ["Класс", "Class"], ["Режим", "Mode"], ["Начать заново", "Restart"], ["Соперники", "Opponents"], ["Время суток", "Time of day"], ["Погода", "Weather"], ["Рекорды круга", "Lap records"], ["Трасса", "Track"], ["Шины", "Tyres"], ["Команда", "Team"], ["Онлайн с другом", "Online with a friend"], ["Создать комнату", "Create room"], ["Войти", "Join"], ["Отключиться", "Disconnect"], ["Один создаёт комнату и говорит другу код, второй вводит код и жмёт «Войти».", "One creates a room and tells the friend the code, the other types it and taps \"Join\"."], ["Настройки", "Settings"], ["Отправить моё время другу", "Send my time to a friend"], ["Продолжить заезд", "Resume session"], ["Поехали", "Go!"], ["Версия", "Version"], ["Авторы", "Credits"], ["Звук моторов", "Engine sounds"], ["обрезаны в петлю", "trimmed to a loop"], ["Конфигурации трасс", "Track layouts"], ["Руль на экране", "On-screen wheel"], ["картинка из модели", "render of the model"], ["Пилот и шлем", "Driver and helmet"], ["позы и цвета изменены", "poses and colours changed"], ["Шлем Ферстаппена", "Verstappen helmet"], ["упрощён, ливрея своя", "simplified, own livery"], ["упрощён", "simplified"], ["упрощена", "simplified"], ["уменьшена", "reduced"], ["уменьшены", "reduced"], ["Прототипы", "Prototypes"], ["перекрашен и изменён", "repainted and changed"], ["перекрашен", "repainted"], ["Спа", "Spa"], ["Монца", "Monza"], ["Яс Марина", "Yas Marina"], ["Наклейки на ней: из модели", "Decals on it: from the model"], ["Прототип", "Prototype"], ["Руль и сиденье", "Wheel and seat"], ["изменены", "changed"], ["Звук", "Sound"], ["запись", "recording by"], ["вырезан и зациклен", "cut and looped"], ["переработан в ровную петлю", "made into a smooth loop"], ["Болиды", "Cars"], ["Лучшие круги на этом устройстве. Чтобы сравнить с другом, пришлите друг другу снимки экрана.", "Best laps on this device. To compare with a friend, send each other screenshots."], ["Готово", "Done"], ["Графика", "Graphics"], ["Управление, звук и камера", "Controls, sound and camera"], ["Кнопки на экране", "On-screen buttons"], ["Переставить кнопки", "Move buttons"], ["Руль: кнопки", "Steering: buttons"], ["Горизонтальный экран", "Landscape screen"], ["Тяни пальцем каждую кнопку куда удобно", "Drag each button wherever you like"], ["Сбросить", "Reset"], ["КОД", "CODE"], ["Высокая", "High"], ["всё включено", "everything on"], ["Средняя", "Medium"], ["баланс", "balanced"], ["Низкая", "Low"], ["для слабых телефонов", "for slow phones"], ["Своя", "Custom"], ["настроено вручную", "set by hand"], ["модель болида не загрузилась", "car model failed to load"], ["не загрузилась", "failed to load"], ["Франкоршам", "Francorchamps"], ["Бельгия", "Belgium"], ["Италия", "Italy"], ["Сильверстоун", "Silverstone"], ["Великобритания", "Great Britain"], ["Сузука", "Suzuka"], ["Япония", "Japan"], ["Абу-Даби", "Abu Dhabi"], ["Красные", "Red"], ["Синие", "Blue"], ["Жёлтые", "Yellow"], ["Зелёные", "Green"], ["Белые", "White"], ["Чёрные", "Black"], ["Мягкие", "Soft"], ["Средние", "Medium"], ["Жёсткие", "Hard"], ["Промежуточные", "Inters"], ["Дождевые", "Wets"], ["Отлетел передний бампер!", "Front bumper is off!"], ["Отлетело переднее крыло!", "Front wing is off!"], ["Отлетело заднее крыло!", "Rear wing is off!"], ["Тяжёлая авария!", "Heavy crash!"], ["Тяжёлая авария", "Heavy crash"], ["Заезжай в боксы", "Box, box"], ["Удар! Есть повреждения", "Impact! Damage"], ["Разворот! Машину несёт", "Spin! The car is sliding"], ["Занос! Крути руль в обратную сторону", "Slide! Counter-steer"], ["Сектор", "Sector"], ["Лучший круг!", "Best lap!"], ["Круг", "Lap"], ["Красный флаг · ты выбыл из гонки", "Red flag · you are out of the race"], ["СХОД", "DNF"], ["← ты", "← you"], ["(друг)", "(friend)"], ["(напарник)", "(teammate)"], ["Машина разбита. Начни заново из меню.", "The car is wrecked. Restart from the menu."], ["СЕЙФТИ-КАР · ещё 2 круга", "SAFETY CAR · 2 more laps"], ["СЕЙФТИ-КАР · обгон запрещён", "SAFETY CAR · no overtaking"], ["СЕЙФТИ-КАР уходит в боксы", "SAFETY CAR in this lap"], ["СЕЙФТИ-КАР на трассе! Обгонять нельзя", "SAFETY CAR deployed! No overtaking"], ["КРАСНЫЙ ФЛАГ · гонка остановлена", "RED FLAG · race stopped"], ["КРАСНЫЙ ФЛАГ · заезд остановлен", "RED FLAG · session stopped"], ["ЖЁЛТЫЙ ФЛАГ · осторожно", "YELLOW FLAG · caution"], ["ПОЗИЦИЯ", "POSITION"], ["Текущий:", "Current:"], ["Лучший:", "Best:"], ["Прошлый:", "Last:"], ["Напарник:", "Teammate:"], ["ТРАВА!", "GRASS!"], ["ГРАВИЙ!", "GRAVEL!"], ["ПИТ-ЛЕЙН", "PIT LANE"], ["Пит:", "Pit:"], ["Ливень", "Heavy rain"], ["Дождь", "Rain"], ["Сухо", "Dry"], ["шины", "tyres"], ["Крыло", "Wing"], ["Кузов", "Body"], ["Разгонный круг: пересеки линию старта", "Out lap: cross the start line"], ["Практика", "Practice"], ["свободные круги", "free laps"], ["Гонка", "Race"], ["ГОНКА", "RACE"], ["3 круга · все команды", "3 laps · all teams"], ["5 кругов · все команды", "5 laps · all teams"], ["10 кругов · все команды", "10 laps · all teams"], ["Квалификация:", "Qualifying:"], ["Квалификация", "Qualifying"], ["круг на время, потом гонка 3 круга", "one timed lap, then a 3-lap race"], ["Чемпионат окончен, начнётся новый", "Championship over, a new one begins"], ["Чемпионат окончен:", "Championship over:"], ["Чемпионат", "Championship"], ["5 трасс · очки как в Формуле-1", "5 tracks · Formula 1 points"], ["ПИТ-СТОП", "PIT STOP"], ["с · ставим «", "s · fitting «"], ["Вперёд!", "Go, go, go!"], ["На пит-стопе поставим:", "At the pit stop we fit:"], ["Сейфти-кар", "Safety car"], ["ЗЕЛЁНЫЙ ФЛАГ! Гонка продолжается", "GREEN FLAG! Racing again"], ["Авария:", "Crash:"], ["СТАРТ:", "START:"], ["Приготовься к старту", "Get ready to start"], ["СТАРТ!", "GO!"], ["ПОДИУМ", "PODIUM"], ["Финиш! Ты", "Finish! You are P"], ["ты", "you are P"], ["-й", " "], ["из", "of"], ["Переменная", "Changeable"], ["дождь может начаться", "rain may start"], ["ясный день", "clear day"], ["мокрая трасса", "wet track"], ["Дождь заканчивается, трасса сохнет", "Rain is stopping, track is drying"], ["Дождь слабеет: пригодятся промежуточные", "Rain is easing: inters will work"], ["Начинается лёгкий дождь: пригодятся промежуточные", "Light rain starting: inters will work"], ["Ливень! Пора на дождевые шины", "Heavy rain! Time for wet tyres"], ["износ", "wear"], ["ЗАЕЗД В БОКСЫ", "PIT ENTRY"], ["ВЫЕЗД", "PIT EXIT"], ["свечение не загрузилось", "glow failed to load"], ["Выкл", "Off"], ["Вкл", "On"], ["Чёткость", "Sharpness"], ["Обычная", "Normal"], ["Выше", "Higher"], ["Максимум", "Maximum"], ["Тени", "Shadows"], ["Нет", "None"], ["Простые", "Simple"], ["Модели болидов", "Car models"], ["Лёгкие", "Easy"], ["Свой подробный", "Own detailed"], ["Все подробные", "All detailed"], ["Деревья", "Trees"], ["Мало", "Few"], ["Средне", "Some"], ["Много", "Many"], ["Облака, горы, трава", "Clouds, hills, grass"], ["Свечение", "Glow"], ["Камера на старте", "Starting camera"], ["Сзади", "Chase"], ["Кокпит", "Cockpit"], ["Дальняя", "Far"], ["Чувствительность наклона", "Tilt sensitivity"], ["Голос инженера", "Team radio"], ["Язык радио", "Radio language"], ["Связь есть", "Radio check"], ["Зеркало в кокпите", "Cockpit mirror"], ["Траектория на трассе", "Racing line"], ["Счётчик кадров (FPS)", "FPS counter"], ["можно обогнать новичку", "a beginner can beat them"], ["как было", "as before"], ["Сложные", "Hard"], ["быстрее и злее", "faster and meaner"], ["День", "Day"], ["солнце", "sunshine"], ["Ночь", "Night"], ["прожекторы", "floodlights"], ["быстрее, но быстро изнашиваются", "faster, but wear quickly"], ["медленнее, но надолго", "slower, but last long"], ["для лёгкого дождя", "for light rain"], ["для ливня", "for heavy rain"], ["Формула", "Formula"], ["открытые колёса, DRS", "open wheels, DRS"], ["прототипы Ле-Мана", "Le Mans prototypes"], ["гоночные купе с антикрылом", "race coupes with a rear wing"], ["одинаковые машины, мотор сзади", "identical cars, rear engine"], ["помедленнее, проще в езде", "slower, easier to drive"], ["Удачи!", "Good luck!"], ["Заезд запускает создатель комнаты — выбери команду и жди.", "The room creator starts the session: pick a team and wait."], ["Загрузка машин…", "Loading cars…"], ["Загрузка болидов…", "Loading cars…"], ["Загрузка трассы…", "Loading track…"], ["3D-модель трассы не загрузилась: пока простая", "3D track failed to load: using the simple one"], ["Размер", "Size"], ["Мелкие", "Small"], ["Обычные", "Normal"], ["Крупные", "Large"], ["Огромные", "Huge"], ["Яркость", "Opacity"], ["Бледные", "Faint"], ["Руль", "Wheel"], ["Газ", "Throttle"], ["Тормоз", "Brake"], ["Влево", "Left"], ["Вправо", "Right"], ["Камера", "Camera"], ["Боксы", "Pit"], ["Меню", "Menu"], ["Радио", "Radio"], ["Нажми кнопку, чтобы изменить размер", "Tap a button to change its size"], ["руль не нарисовался", "wheel failed to draw"], ["Экран: авто", "Screen: auto"], ["Экран: всегда книжный", "Screen: always portrait"], ["Экран: всегда горизонтальный", "Screen: always landscape"], ["Руль выровнен", "Steering centred"], ["Управление", "Controls"], ["Кнопки", "Buttons"], ["Наклон", "Tilt"], ["Руль: наклон телефона", "Steering: tilt the phone"], ["Телефон не дал доступ к датчику наклона", "The phone denied access to the tilt sensor"], ["Датчик наклона не отвечает, рули кнопками", "Tilt sensor not responding, use buttons"], ["Поул-позиция!", "Pole position!"], ["На старт гонки", "To the race start"], ["ТЫ ЧЕМПИОН!", "YOU ARE CHAMPION!"], ["этап", "round"], ["Этап", "Round"], ["ОБЩИЙ ЗАЧЁТ", "STANDINGS"], ["Новый чемпионат", "New championship"], ["Следующая гонка:", "Next race:"], ["трасса выбирается сама", "track is chosen for you"], ["Мой лучший круг в F1 Practice:", "My best lap in F1 Practice:"], ["Побей!", "Beat it!"], ["Скопировано: вставь в чат", "Copied: paste it into the chat"], ["Друг подключился! Выбери класс, трассу, режим и жми «Поехали».", "Friend connected! Pick class, track and mode, then tap \"Go!\"."], ["Подключено! Выбери свою команду и жди: заезд запускает создатель комнаты.", "Connected! Pick your team and wait for the room creator to start."], ["Друг отключился.", "Friend disconnected."], ["Друг отключился", "Friend disconnected"], ["Введи 5 символов кода, который показал друг.", "Enter the 5-character code your friend showed you."], ["Подключаюсь…", "Connecting…"], ["Не получилось загрузить сеть. Проверь интернет.", "Could not load networking. Check your internet."], ["Код комнаты:", "Room code:"], ["— скажи его другу и жди.", "— tell your friend and wait."], ["Не удалось соединиться. Проверь код или попробуйте другую сеть (Wi-Fi).", "Could not connect. Check the code or try another network (Wi-Fi)."], ["Комнаты с таким кодом нет.", "No room with that code."], ["Ошибка сети:", "Network error:"], ["Отключено.", "Disconnected."], ["ДРУГ", "FRIEND"], ["Инженер", "Engineer"], ["Я:", "Me:"], ["W/S или стрелки — газ и тормоз, A/D — руль, E — DRS, Shift или Q — ERS, C — камера (сзади, кокпит, дальняя, переднее крыло, свободная), мышь или палец — крутить камеру, колесо или щипок — приближать, R — вернуться на трассу, P — шины для пит-стопа; в кокпите так можно осмотреться, двойной тап — смотреть прямо. Пит-лейн справа на стартовой прямой: заезжай, и механики твоей команды всё сделают, M — звук, Esc — меню.", "W/S or arrows: throttle and brake. A/D: steering. E: DRS. Shift or Q: ERS. C: camera (chase, cockpit, far, front wing, free). Mouse or finger: rotate camera, wheel or pinch: zoom. R: back to track. P: tyres for the next stop. T: team radio. M: sound. Esc: menu."], ["(Mr.Alexandre) и McLaren", "(Mr.Alexandre) and McLaren"]]);
+const CYR = /[А-Яа-яЁё]/;
+const EN_RE = new RegExp([...EN.keys()].sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+function tr(text){
+  if (lang !== 'en' || !CYR.test(text)) return text;
+  return text.replace(EN_RE, (m, at, all) => (CYR.test(m[0]) && CYR.test(all[at - 1] || '')) || (CYR.test(m[m.length - 1]) && CYR.test(all[at + m.length] || '')) ? m : EN.get(m));
+}
+if (lang === 'en'){
+  const node = n => {
+    if (n.nodeType === 3){ if (!/^(SCRIPT|STYLE)$/.test(n.parentNode?.nodeName)){ const t = tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } }
+    else for (const c of n.childNodes) node(c);
+  };
+  new MutationObserver(list => { for (const m of list) m.type === 'characterData' ? node(m.target) : m.addedNodes.forEach(node); })
+    .observe(document.body, {subtree: true, childList: true, characterData: true});
+  node(document.body);
+  const draw = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function(t, ...rest){ return draw.call(this, tr(String(t)), ...rest); };
+}
+for (const b of document.querySelectorAll('#langs button')){
+  b.classList.toggle('sel', b.dataset.lang === lang);
+  b.onclick = () => { if (b.dataset.lang === lang) return; try { localStorage.setItem('f1p_lang', b.dataset.lang); } catch(e){} location.reload(); };
+}
 
 // ======================= КАЧЕСТВО ГРАФИКИ =======================
 const QUALITIES = [
@@ -2547,6 +2582,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') st.cam = (st.cam+1) % 5;
   if (e.code === 'KeyM') toggleSound();
   if (e.code === 'KeyP') nextTyre();
+  if (e.code === 'KeyT') radioReport();
   if (e.code === 'Escape') openMenu();
 });
 addEventListener('keyup', e => keys[e.code] = false);
@@ -2580,6 +2616,7 @@ document.querySelectorAll('.touch button').forEach(b => {
     if (k === 'cam') st.cam = (st.cam+1) % 5;
     if (k === 'snd') toggleSound();
     if (k === 'tyre') nextTyre();
+    if (k === 'radio') radioReport();
     if (k === 'menu') openMenu();
     if (k === 'zero') zeroTilt(); };
   const off = e => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
@@ -3043,29 +3080,75 @@ function step(dt){
 // ======================= HUD И КАРТА =======================
 const $ = id => document.getElementById(id);
 let flashUntil = 0;
-// инженер по радио: читает вслух важное из сообщений на экране
+// инженер по радио: писк рации, окошко с текстом и голос. Пилот отвечает
 const RADIO = [
-  [/СЕЙФТИ-КАР на трассе/, 'Сейфти-кар на трассе. Не обгоняй.'],
-  [/ЗЕЛЁНЫЙ ФЛАГ/, 'Зелёный флаг. Газуй!'],
-  [/^Авария: /, 'Впереди авария, осторожно.'],
-  [/Начинается/, 'Начинается дождь. Думай про шины.'],
-  [/Дождь слабеет/, 'Дождь слабеет. Пригодятся промежуточные.'],
-  [/Дождь заканчивается/, 'Дождь заканчивается, трасса сохнет.'],
-  [/Заезжай в боксы/, 'Есть повреждения. Заезжай в боксы.'],
-  [/Разворот/, 'Держи машину!'],
-  [/Тяжёлая авария/, 'Ты в порядке? Гонка для нас закончена.'],
-  [/^СТАРТ!$/, 'Старт! Поехали!'],
-  [/Лучший круг/, 'Отличный круг, лучший результат!'],
+  [/СЕЙФТИ-КАР на трассе/, ['Сейфти-кар на трассе. Не обгоняй.', 'Safety car, safety car. No overtaking.'], 'copy'],
+  [/ЗЕЛЁНЫЙ ФЛАГ/, ['Зелёный флаг. Газуй!', 'Green flag, green flag. Push now!'], 'copy'],
+  [/^Авария: /, ['Впереди авария, осторожно.', 'Yellow flag ahead. Careful.'], 'copy'],
+  [/Начинается/, ['Начинается дождь. Думай про шины.', 'Rain is coming. Think about tyres.'], 'copy'],
+  [/Дождь слабеет/, ['Дождь слабеет. Пригодятся промежуточные.', 'Rain is easing. Inters will work.']],
+  [/Дождь заканчивается/, ['Дождь заканчивается, трасса сохнет.', 'Rain is stopping, track is drying.']],
+  [/Заезжай в боксы/, ['Есть повреждения. Бокс, бокс.', 'We have damage. Box, box. Box this lap.'], 'box'],
+  [/Разворот/, ['Держи машину!', 'Catch it!']],
+  [/Тяжёлая авария/, ['Ты в порядке? Гонка для нас закончена.', 'Are you okay? Our race is over.']],
+  [/^СТАРТ!$/, ['Старт! Поехали!', 'Lights out and away we go!']],
+  [/Лучший круг/, ['Отличный круг, лучший результат!', 'Great lap, that is your best!'], 'copy'],
 ];
-let saidAt = {};
-function say(text){
+const REPLY = {copy: ['Понял.', 'Copy, copy.'], box: ['Понял, еду в боксы.', 'Copy, box this lap.']};
+const radioLang = () => prefs.radioLang === 'ru' ? 0 : 1;
+let saidAt = {}, radioUntil = 0, radioTimer = 0;
+function beep(){
+  if (muted || !audio) return;
+  const t = audio.ctx.currentTime;
+  [[0, 1650], [.09, 1250]].forEach(([at, f]) => {
+    const o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+    o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.05, t + at); g.gain.exponentialRampToValueAtTime(.001, t + at + .07);
+    o.connect(g).connect(audio.ctx.destination); o.start(t + at); o.stop(t + at + .08);
+  });
+}
+function radioLine(text, me){
+  const box = $('radio'), now = performance.now(), en = radioLang() === 1;
+  if (now > radioUntil) box.innerHTML = '';
+  const d = document.createElement('div'); d.className = me ? 'me' : '';
+  d.innerHTML = `<b>📻 ${me ? (en ? 'Me:' : 'Я:') : (en ? 'Engineer' : 'Инженер') + ':'}</b> ${escHtml(text)}`;
+  box.appendChild(d); while (box.children.length > 3) box.firstChild.remove();
+  box.style.display = 'block'; radioUntil = now + 4500;
+  clearTimeout(radioTimer); radioTimer = setTimeout(() => box.style.display = 'none', 4500);
   const sp = window.speechSynthesis;
-  if (!prefs.radio || muted || !sp) return;
-  const now = performance.now();
-  if (now < (saidAt[text] || 0)) return;
-  saidAt[text] = now + 20000;
-  const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.rate = 1.1; u.pitch = .9;
+  if (muted || !sp) return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = en ? 'en-GB' : 'ru-RU'; u.rate = 1.1; u.pitch = me ? 1.15 : .85;
   sp.speak(u);
+}
+// pair = [по-русски, по-английски]; reply — чем ответит пилот
+function say(pair, reply, always){
+  if (!prefs.radio) return;
+  const now = performance.now(), i = radioLang();
+  if (!always && now < (saidAt[pair[0]] || 0)) return;
+  saidAt[pair[0]] = now + 20000;
+  beep(); radioLine(pair[i]);
+  if (reply) setTimeout(() => { if (st.running) radioLine(REPLY[reply][i], true); }, 1400);
+}
+function hush(){ saidAt = {}; radioUntil = 0; clearTimeout(radioTimer); $('radio').style.display = 'none'; window.speechSynthesis?.cancel(); }
+// кнопка «Радио»: доклад инженера
+function radioReport(){
+  if (!st.running || st.out) return;
+  press('radio');
+  if (!prefs.radio) return;
+  const ru = [], en = [], tyres = Math.round((1 - st.wear) * 100);
+  if (mode.laps && race.started){
+    const me = playerProgress(), others = race.bots.filter(b => b.finish == null), ahead = others.filter(b => b.d > me);
+    const pos = race.bots.filter(b => b.d > me).length + 1;
+    ru.push(`Ты на позиции ${pos}.`); en.push(`You are P${pos}.`);
+    if (ahead.length){
+      const gap = (Math.min(...ahead.map(b => b.d)) - me) / Math.max(st.speed, 40);
+      ru.push(`До машины впереди ${gap.toFixed(1)} секунды.`); en.push(`Gap to the car ahead ${gap.toFixed(1)} seconds.`);
+    }
+  }
+  ru.push(`Шины ${tyres} процентов.`); en.push(`Tyres at ${tyres} percent.`);
+  if (!isGt()){ const e = Math.round(st.ers * 100); ru.push(`Батарея ${e} процентов.`); en.push(`Battery ${e} percent.`); }
+  const box = st.wear > .55;
+  if (box){ ru.push('Бокс, бокс.'); en.push('Box this lap.'); }
+  say([ru.join(' '), en.join(' ')], box ? 'box' : 'copy', true);
 }
 // то, о чём на экране не пишут: шины, последний круг, соперник сзади
 let engNext = 0;
@@ -3073,15 +3156,15 @@ function engineerWatch(){
   const now = performance.now();
   if (now < engNext || !st.running || st.out || st.finish != null) return;
   engNext = now + 1500;
-  if (st.wear > .55) say('Шины износились, пора в боксы.');
+  if (st.wear > .55) say(['Шины износились, бокс на этом круге.', 'Tyres are gone. Box this lap, box this lap.'], 'box');
   if (!mode.laps || !race.started) return;
-  if (st.lap === mode.laps && mode.laps > 1) say('Последний круг. Всё отдаём!');
+  if (st.lap === mode.laps && mode.laps > 1) say(['Последний круг. Всё отдаём!', 'Last lap. Give it everything!'], 'copy');
   if (!SC.on && st.speed > 15){
     const me = playerProgress();
-    if (race.bots.some(b => !b.pit && me - b.d > 3 && me - b.d < 45)) { if (now > (saidAt.close || 0)){ saidAt.close = now + 30000; say('Соперник прямо за тобой.'); } }
+    if (race.bots.some(b => !b.pit && me - b.d > 3 && me - b.d < 45)) { if (now > (saidAt.close || 0)){ saidAt.close = now + 30000; say(['Соперник прямо за тобой.', 'Car right behind you.'], null, true); } }
   }
 }
-function flash(text, color = '#fff'){ const line = RADIO.find(r => r[0].test(text)); if (line) say(line[1]); const m = $('msg'); m.textContent = text; m.style.color = color; m.style.display = 'block'; flashUntil = performance.now() + 2200; }
+function flash(text, color = '#fff'){ const line = RADIO.find(r => r[0].test(text)); if (line) say(line[1], line[2]); const m = $('msg'); m.textContent = text; m.style.color = color; m.style.display = 'block'; flashUntil = performance.now() + 2200; }
 let mapBase = null, mapTf = null;
 function drawMapBase(T){
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -4024,7 +4107,7 @@ function applyQuality(){
   if (quality.bloom) setupBloom();
   layout();
 }
-const prefs = {cam: 0, sens: 26, fps: false, line: true, wheel: false, radio: true, mirror: true};
+const prefs = {cam: 0, sens: 26, fps: false, line: true, wheel: false, radio: true, radioLang: 'en', mirror: true};
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('f1p_prefs'))); muted = localStorage.getItem('f1p_muted') === '1'; } catch(e){}
 soundIcon();
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
@@ -4048,7 +4131,8 @@ const GAME_ROWS = [
   ['Звук', () => !muted, v => { muted = !v; store('f1p_muted', muted ? '1' : '0'); soundIcon(); }, onOff],
   ['Камера на старте', () => prefs.cam, v => prefs.cam = v, [['Сзади', 0], ['Кокпит', 1], ['Дальняя', 2], ['Крыло', 3]]],
   ['Чувствительность наклона', () => prefs.sens, v => prefs.sens = v, [['Низкая', 36], ['Средняя', 26], ['Высокая', 17]]],
-  ['Голос инженера', () => prefs.radio, v => { prefs.radio = v; if (!v) window.speechSynthesis?.cancel(); else say('Связь есть'); }, onOff],
+  ['Голос инженера', () => prefs.radio, v => { prefs.radio = v; if (!v) hush(); else say(['Связь есть.', 'Radio check.'], null, true); }, onOff],
+  ['Язык радио', () => prefs.radioLang, v => { prefs.radioLang = v; say(['Связь есть.', 'Radio check.'], null, true); }, [['English', 'en'], ['Русский', 'ru']]],
   ['Зеркало в кокпите', () => prefs.mirror, v => prefs.mirror = v, onOff],
   ['Траектория на трассе', () => prefs.line, v => prefs.line = v, onOff],
   ['Счётчик кадров (FPS)', () => prefs.fps, v => prefs.fps = v, onOff],
@@ -4126,7 +4210,7 @@ function openMenu(){ if (st.running && !st.out && st.finish == null){ pausedAt =
 $('toMenu').onclick = openMenu;
 let builtTrackId = null;
 $('go').onclick = async () => {
-  saidAt = {}; window.speechSynthesis?.cancel(); say('Связь есть. Удачи!');     // сразу по нажатию: так телефон разрешает звук
+  hush(); say(['Связь есть. Удачи!', 'Radio check. Good luck!'], 'copy', true);     // сразу по нажатию: так телефон разрешает звук
   race.grid = null; nextMode = null;
   if (net.live && !net.host) return netSay('Заезд запускает создатель комнаты — выбери команду и жди.');
   if (net.live){
@@ -4264,7 +4348,7 @@ let picked = null;                                            // кнопка, �
 function pickButton(el){
   picked?.classList.remove('picked'); picked = el; el?.classList.add('picked');
   const s = el ? btnCfg.scale[orient()]?.[el.dataset.k] || 1 : 1;
-  const names = {wheel: 'Руль', gas: 'Газ', brake: 'Тормоз', left: 'Влево', right: 'Вправо', cam: 'Камера', snd: 'Звук', pit: 'Боксы', menu: 'Меню'};
+  const names = {wheel: 'Руль', gas: 'Газ', brake: 'Тормоз', left: 'Влево', right: 'Вправо', cam: 'Камера', snd: 'Звук', pit: 'Боксы', tyre: 'Боксы', radio: 'Радио', menu: 'Меню'};
   $('btnName').textContent = el ? `${names[el.dataset.k] || el.textContent.trim()}: ${Math.round(s * 100)}%` : 'Нажми кнопку, чтобы изменить размер';
   $('btnMinus').disabled = !el || s <= .6; $('btnPlus').disabled = !el || s >= 2;
 }
@@ -4653,7 +4737,7 @@ $('challenge').onclick = async () => {
   const text = `Мой лучший круг в F1 Practice: ${pickedTrack.name}, ${CLASSES.find(c => c.id === classId).name}: ${fmt(best)}. Побей!`;
   const url = location.origin + location.pathname, tg = window.Telegram?.WebApp;
   if (tg?.initData) return tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
-  try { if (navigator.share) return await navigator.share({text, url}); await navigator.clipboard.writeText(`${text} ${url}`); $('challenge').textContent = 'Скопировано: вставь в чат'; } catch(e){}
+  try { if (navigator.share) return await navigator.share({text: tr(text), url}); await navigator.clipboard.writeText(`${tr(text)} ${url}`); $('challenge').textContent = 'Скопировано: вставь в чат'; } catch(e){}
 };
 
 // ======================= ПРИЗРАЧНЫЙ КРУГ =======================
