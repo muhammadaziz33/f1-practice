@@ -196,7 +196,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="replayBtn">▶ Повтор гонки</button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1802';
+const BUILD = '1225-1915';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -243,7 +243,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1802</div>
+  <div class="credit">Версия 1225-1915</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели northern_english_male (CC BY-SA 4.0), ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -372,11 +372,11 @@ function loadGt3(name){
 const GT4_FILES = {'Porsche':'porsche', 'BMW':'bmw', 'McLaren':'mclaren', 'Aston Martin':'aston', 'Mercedes-AMG':'mercedes', 'Audi':'audi'};
 const GT4_GLB = {}, gt4Asked = {}, GT4_PLAYER = {}, gt4PAsked = {};
 const gt4Load = (name, asked, store, tail) => { const f = GT4_FILES[name]; if (!f) return Promise.resolve(null);
-  return asked[name] ||= new Promise(done => carLoader.load(`gt4_${f}${tail}.glb?v=1`, g => { store[name] = g.scene; done(g.scene); }, undefined,
+  return asked[name] ||= new Promise(done => carLoader.load(`gt4_${f}${tail}.glb?v=2`, g => { store[name] = g.scene; done(g.scene); }, undefined,
     e => { modelFailed(e); delete asked[name]; done(null); })); };
 const loadGt4 = name => gt4Load(name, gt4Asked, GT4_GLB, ''), loadGt4Player = name => gt4Load(name, gt4PAsked, GT4_PLAYER, '_p');
 const GT4_COCKPIT = {
-  'Porsche':      {eye: [-.34, 1.04, .30], wheel: [-.34, .78, -.14], screen: [-.34, .86, -.45, .11]},
+  'Porsche':      {eye: [-.34, 1.04, .30], wheel: [-.34, .78, -.14], screen: [-.34, .86, -.45, .11], cut: true},
   'BMW':          {eye: [-.337, 1.05, .28], wheel: [-.337, .80, -.18], screen: [-.337, .86, -.46, .12]},
   'McLaren':      {eye: [-.316, .96, .11], wheel: [-.316, .684, -.334], screen: [-.316, .76, -.55, .11]},
   'Aston Martin': {eye: [-.376, 1.05, .50], wheel: [-.376, .746, .081], screen: [-.376, .80, -.22, .11]},
@@ -693,7 +693,9 @@ function rigDriver(t, car){
     const keys = layout?.buttons || BUTTONS, k = layout?.scale || 1;
     d.updateWorldMatrix(true, true);
     for (const a of arms){
-      const grip = new THREE.Vector3(a.s*.122, -.012, .05).multiplyScalar(k).applyAxisAngle(Z, angle).add(wheel);
+      // на руле модели кисти держатся за его настоящий обод и крутятся вокруг той же оси, что и он
+      const grip = layout?.grips ? layout.grips[a.s < 0 ? 0 : 1].clone().sub(layout.axis).applyAxisAngle(Z, angle).add(layout.axis)
+        : new THREE.Vector3(a.s*.122, -.012, .05).multiplyScalar(k).applyAxisAngle(Z, angle).add(wheel);
       const wrist = grip.clone().add(new THREE.Vector3(a.s*.018, -.025, .062));
       a.upper.scale.setScalar(1); a.upper.updateWorldMatrix(false, true);
       const S = local(a.upper), line = wrist.clone().sub(S), dist = line.length(), reach = a.L1 + a.L2;
@@ -771,7 +773,7 @@ function addDriver(t, car){
   return d;
 }
 // руки пилота в перчатках для родных салонов GT3 и LMP1: берём только руки настоящей модели
-function cockpitArms(t, car, eye, wheel, half){
+function cockpitArms(t, car, eye, wheel, half, rim){
   if (!DRIVER_RIG) return null;
   const d = rigDriver(t, car);
   for (const c of [...d.children]) if (c !== d.children[0]){ d.remove(c); freeObject(c); }      // шлем не нужен
@@ -798,7 +800,8 @@ function cockpitArms(t, car, eye, wheel, half){
   });
   d.position.set(eye.x, eye.y - .84, eye.z - .02);                  // плечи — чуть ниже и позади глаз
   const at = wheel.clone().sub(d.position), k = THREE.MathUtils.clamp(half / .135, .9, 1.2);
-  return {group: d, turn: angle => d.userData.pose(angle, at, null, {scale: k})};
+  const grips = rim && rim.grips.map(g => g.clone().sub(d.position)), axis = rim && rim.center.clone().sub(d.position);
+  return {group: d, turn: angle => d.userData.pose(angle, at, null, {scale: k, grips, axis})};
 }
 // фигура человека: «race driver», BELAZ, Sketchfab, CC BY 4.0 (позы и раскраска изменены)
 let MAN_GLB = null;
@@ -2073,6 +2076,7 @@ function teamCar(t, car, wheelScreen = true){
 }
 // у рулей командных моделей есть свой нарисованный экран: живой дисплей и шифт-лайт ставим прямо поверх него
 // кокпит из самой модели GT3: где глаза пилота, центр руля и дисплей (в координатах модели, м)
+const STEER_VIS = .85;                    // на сколько виден поворот руля в кокпите: ~50°, руки остаются на ободе
 const GT3_COCKPIT = {                    // screen — родной экран на приборке модели
   'Aston Martin': {eye: [-.36, 1.0, .60], wheel: [-.36, .74, .17], screen: [-.361, .766, -.147, .112]},
   'Ferrari':      {eye: [-.34, .985, .56], wheel: [-.32, .60, .07], screen: [-.30, .672, -.155, .14], look: 5.5},
@@ -2099,6 +2103,52 @@ function gloveModelHands(t, car, ext){
     o.geometry = g; o.material = [cloth(t.p), cloth(t.a)];
   }
 }
+// где на ободе руля модели лежат кисти: крайние левые и правые точки у «трёх» и «девяти» часов
+function wheelRim(car, pivot, near){
+  car.updateMatrixWorld(true);
+  const inv = car.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), pts = [];
+  pivot.traverse(o => {
+    if (!o.isMesh) return;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(m); if (Math.abs(v.x - near.x) < .2) pts.push(v.clone()); }
+  });
+  if (pts.length < 20) return null;
+  const center = car.worldToLocal(pivot.getWorldPosition(new THREE.Vector3()));
+  const half = Math.max(...pts.map(p => Math.abs(p.x - center.x)));
+  const grips = [-1, 1].map(s => {
+    const side = pts.filter(p => (p.x - center.x) * s > half * .78 && Math.abs(p.y - center.y) < .07);
+    if (!side.length) return new THREE.Vector3(center.x + s*half*.88, center.y, center.z + .03);
+    const g = side.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(side.length);
+    g.x -= s * .008; g.z = Math.max(...side.map(p => p.z)) - .012;      // ладонь обхватывает обод со стороны пилота
+    return g;
+  });
+  return {center, grips};
+}
+// у части моделей руль склеен с салоном: вырезаем грани внутри плоского диска вокруг его центра, чтобы крутить их отдельно
+function cutSteering(car, ext, center){
+  car.updateMatrixWorld(true);
+  const inv = car.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), meshes = [];
+  ext.traverse(o => { if (o.isMesh && !/steer/i.test(o.material.name || '')) meshes.push(o); });
+  for (const o of meshes){
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const g = o.geometry, pos = g.attributes.position, inside = new Uint8Array(pos.count);
+    let any = false;
+    for (let i = 0; i < pos.count; i++){
+      v.fromBufferAttribute(pos, i).applyMatrix4(m).sub(center);
+      if (Math.hypot(v.x, v.y) < .215 && v.z > -.075 && v.z < .085){ inside[i] = 1; any = true; }
+    }
+    if (!any) continue;
+    const index = g.index ? g.index.array : Uint32Array.from({length: pos.count}, (_, i) => i), keep = [], cut = [];
+    for (let i = 0; i < index.length; i += 3) (inside[index[i]] && inside[index[i+1]] && inside[index[i+2]] ? cut : keep).push(index[i], index[i+1], index[i+2]);
+    if (!cut.length) continue;
+    const part = list => { const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(list); return n; };
+    const mat = o.material.clone(); mat.name = 'steer_' + mat.name;
+    const wheel = new THREE.Mesh(part(cut), mat); wheel.position.copy(o.position); wheel.quaternion.copy(o.quaternion); wheel.scale.copy(o.scale); o.parent.add(wheel);
+    o.geometry = part(keep);
+  }
+  car.updateMatrixWorld(true);
+}
 function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
   if (!c) return null;
   car.updateMatrixWorld(true);
@@ -2107,12 +2157,13 @@ function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
   if (classId === 'gt3' && t.name === 'Ferrari' && FERRARI_SW){
     const sw = FERRARI_SW.clone(true); car.add(sw); car.updateMatrixWorld(true); ext.attach(sw);
   }
+  if (c.cut) cutSteering(car, ext, V(c.wheel));
   // руль модели крутится, если он сделан отдельными деталями
   const parts = []; ext.traverse(o => { if (o.isMesh && /steer/i.test(o.material.name || '')) parts.push(o); });
   let pivot = null;
   if (parts.length){
     const box = new THREE.Box3(); for (const o of parts) box.expandByObject(o);
-    pivot = new THREE.Group(); box.getCenter(pivot.position); car.worldToLocal(pivot.position); car.add(pivot); car.updateMatrixWorld(true);
+    pivot = new THREE.Group(); box.getCenter(pivot.position); car.worldToLocal(pivot.position); if (Math.abs(pivot.position.x - V(c.wheel).x) > .06) pivot.position.x = V(c.wheel).x; car.add(pivot); car.updateMatrixWorld(true);
     for (const o of parts) pivot.attach(o);
     ext.attach(pivot);
   }
@@ -2128,7 +2179,8 @@ function nativeCockpit(t, car, ext, c = GT3_COCKPIT[t.name]){
   let half = .14, bare = false;
   ext.traverse(o => { if (o.material?.name === 'steer_glove') bare = true; });
   if (pivot){ const size = new THREE.Box3().setFromObject(pivot).getSize(new THREE.Vector3()); half = size.x / 2; }
-  const arms = bare ? null : cockpitArms(t, car, V(c.eye), V(c.wheel), half);
+  const rim = pivot && !bare ? wheelRim(car, pivot, V(c.wheel)) : null;
+  const arms = bare ? null : cockpitArms(t, car, V(c.eye), V(c.wheel), half, rim);
   if (arms){ arms.turn(0); arms.group.visible = false; }
   // стёкла из кокпита мешают смотреть (у части моделей они непрозрачные)
   const glass = []; ext.traverse(o => { if (o.isMesh && /window|glass|windshield|windscreen|vidro/i.test((o.material.name || '') + ' ' + o.name) && !/emissive|light/i.test(o.material.name || '')) glass.push(o); });
@@ -3120,8 +3172,8 @@ function step(dt){
     if (broke && !w.front) w.g.rotation.y = -out*.16*worse; else if (broke) w.g.rotation.y += st.dmg.side*.2;
     else if (!w.front) w.g.rotation.y = 0;
   }
-  if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * 1.4;
-  if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * 1.4, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
+  if (car.userData.steer) car.userData.steer.rotation.z = -st.steer * STEER_VIS;
+  if (car.userData.driver){ car.userData.driver.userData.view(st.cam === 1); car.userData.driver.userData.pose(-st.steer * STEER_VIS, car.userData.steer ? car.userData.steer.position : new THREE.Vector3(0, .61, -.61), st.press && st.press.until > performance.now() ? st.press.id : null, car.userData.steer?.userData.layout); }
   updateWheel();
   if (car.userData.broken) car.userData.broken.value = st.dmg.wing > .85 ? 2 : st.dmg.wing > .5 ? 1 : 0;
   if (car.userData.rearOff) car.userData.rearOff.value = st.dmg.rear > .85 ? 1 : 0;
@@ -3136,7 +3188,7 @@ function step(dt){
     for (const o of car.userData.inner) o.visible = inside;
     if (car.userData.driver) car.userData.driver.visible = inside;
     if (inside && car.userData.canopy) car.userData.canopy.visible = false;
-    if (n){ n.live.visible = st.cam === 1; if (n.arms){ n.arms.group.visible = st.cam === 1; if (st.cam === 1) n.arms.turn(-st.steer * 1.4); } for (const o of n.glass) o.visible = st.cam !== 1; if (n.pivot) n.pivot.rotation.z = -st.steer * 1.4; }
+    if (n){ n.live.visible = st.cam === 1; if (n.arms){ n.arms.group.visible = st.cam === 1; if (st.cam === 1) n.arms.turn(-st.steer * STEER_VIS); } for (const o of n.glass) o.visible = st.cam !== 1; if (n.pivot) n.pivot.rotation.z = -st.steer * STEER_VIS; }
   }
   // тормоза раскаляются, пламя при сбросе газа, искры от днища
   st.brakeHeat = Math.max(0, Math.min(1, (st.brakeHeat || 0) + (brk && v > 5 ? dt * v / 40 : -dt * 0.6)));
@@ -5434,7 +5486,7 @@ setInterval(() => {
 
 menuExtras();
 applyWheel();
-window.F1 = {SC, deploySafetyCar, get level(){ return level; }, racingLine, buildTrack, TRACK_DEFS_: () => TRACK_DEFS, person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {buildCar, loadShow, CLASSES_: () => CLASSES, SC, deploySafetyCar, get level(){ return level; }, racingLine, buildTrack, TRACK_DEFS_: () => TRACK_DEFS, person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
