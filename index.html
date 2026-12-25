@@ -141,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1451';
+const BUILD = '1225-1458';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -179,7 +179,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1451</div>
+  <div class="credit">Версия 1225-1458</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -2647,7 +2647,7 @@ function startSound(){
       audio.v12 = v12; audio.v12G = g12;
     }).catch(e => console.warn('v12', e));
     // Porsche Cup — запись Porsche 992, GT3 — запись V8 с турбинами (McLaren 675LT)
-    for (const [key, file] of [['f6', 'f6.wav?v=2'], ['tt8', 'tt8.wav?v=2']]){
+    for (const [key, file] of [['f6', 'f6.wav?v=4'], ['tt8', 'tt8.wav?v=4']]){
       fetch(file).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then(buf => {
         const src = ctx.createBufferSource(), g = gain(0, ctx.destination); src.buffer = buf; src.loop = true; src.connect(g); src.start();
         audio[key] = src; audio[key + 'G'] = g;
