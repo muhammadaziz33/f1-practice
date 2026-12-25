@@ -19,7 +19,7 @@
   #drs{right:146px;bottom:12px;font-weight:800;font-size:16px}
   #rescue{position:fixed;top:92px;left:50%;transform:translateX(-50%);display:none;border:0;border-radius:12px;background:#e10600;color:#fff;font-weight:800;font-size:16px;padding:12px 18px;white-space:nowrap;cursor:pointer;touch-action:none}
   #flag{position:fixed;top:146px;left:50%;transform:translateX(-50%);display:none;border-radius:8px;padding:7px 16px;font-weight:800;font-size:15px;white-space:nowrap;pointer-events:none}
-  #flag.yellow{background:#ffd400;color:#111}#flag.red{background:#d40000;color:#fff}
+  #flag.yellow,#flag.sc{background:#ffd400;color:#111}#flag.red{background:#d40000;color:#fff}
   #msg{top:12px;left:50%;transform:translateX(-50%);font-size:17px;font-weight:700;display:none;text-align:center}
   #map{position:fixed;top:12px;right:12px;width:150px;height:150px;pointer-events:none;background:rgba(12,12,16,.55);border-radius:10px}
   #menu{position:fixed;inset:0;background:rgba(8,9,12,.9);display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 14px;box-sizing:border-box;overflow:auto}
@@ -141,7 +141,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1225-1504';
+const BUILD = '1225-1514';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -158,6 +158,8 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <h2>Режим</h2>
   <div class="grid" id="modes"></div>
   <div id="champInfo"><span></span><button id="champReset">Начать заново</button></div>
+  <h2>Соперники</h2>
+  <div class="grid" id="levels"></div>
   <h2>Погода</h2>
   <div class="grid" id="weather"></div>
   <h2>Трасса</h2>
@@ -179,7 +181,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1225-1504</div>
+  <div class="credit">Версия 1225-1514</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Конфигурации трасс: bacinger/f1-circuits (MIT)</div>
@@ -2552,7 +2554,7 @@ document.addEventListener('visibilitychange', () => {
 function shiftClocks(away){
   if (net.live) return;                                   // вдвоём часы общие и не останавливаются
   if (st.lapStart != null){ st.lapStart += away/1000; st.sectorStart += away/1000; }
-  race.lightsAt += away; race.goAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away; st.outAt += away;
+  race.lightsAt += away; race.goAt += away; SC.until += away; SC.next += away; SC.crashAt += away; wx.nextAt += away; yellowUntil += away; st.crashAt += away; st.outAt += away;
   for (const c of crews) c.busy += away;
 }
 addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
@@ -2718,6 +2720,7 @@ function damage(impact, fwd, dir = fwd){
   st.hitUntil = now + 500;
   st.crashAt = now;
   if (impact >= RED_HIT) retire(); else if (impact > 10) yellowFlag();
+  if (impact >= 16 && impact < RED_HIT) deploySafetyCar();
   const d = st.dmg, k = impact - 2;
   const nose = {x: -Math.sin(st.yaw), z: -Math.cos(st.yaw)}, len = Math.hypot(dir.x, dir.z) || 1;
   const f = (dir.x*nose.x + dir.z*nose.z)/len, r = (dir.x*-nose.z + dir.z*nose.x)/len;   // спереди/сзади и справа/слева
@@ -3062,9 +3065,10 @@ function showRetired(){
 function showFlag(){
   const now = performance.now(), el = $('flag');
   if (!st.out && !st.pit && (st.loose || (st.surface !== 'asphalt' && Math.abs(st.speed) < 3 && st.lapStart != null))) yellowFlag(1500);
-  const type = st.out ? 'red' : now < yellowUntil ? 'yellow' : '';
+  const type = st.out ? 'red' : SC.on ? 'sc' : now < yellowUntil ? 'yellow' : '';
   el.className = type; el.style.display = type ? 'block' : 'none';
-  if (type) el.textContent = type === 'red' ? (mode.laps ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'КРАСНЫЙ ФЛАГ · заезд остановлен') : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
+  if (type === 'sc') el.textContent = 'СЕЙФТИ-КАР · обгон запрещён';
+  else if (type) el.textContent = type === 'red' ? (mode.laps ? 'КРАСНЫЙ ФЛАГ · гонка остановлена' : 'КРАСНЫЙ ФЛАГ · заезд остановлен') : 'ЖЁЛТЫЙ ФЛАГ · осторожно';
   if (st.out && !st.outShown && now - st.outAt > 3500) showRetired();
 }
 function showRescue(){
@@ -3115,6 +3119,7 @@ const MODES = [
 const SECOND_NUM = {'Toyota':8,'Cadillac':39,'BMW':15,'Porsche':24,'Audi':3,'Peugeot':94,'Rebellion':13,'ByKolles':22,'Ferrari':44,'Red Bull':6,'McLaren':81,'Mercedes':12,'Aston Martin':18,'Alpine':43,'Williams':55,'Racing Bulls':41,'Haas':87,'Sauber':5};
 let mode = MODES[0], pickedMode = MODES[0], nextMode = null;   // mode — что идёт сейчас, picked — что выбрано в меню
 const race = {bots: [], goAt: 0, started: false, over: false, order: []};
+let level = {k: 1};                 // сложность соперников
 const PIT = {from: 150, ahead: -6, step: 11, limit: 80/3.6};   // from — сколько точек до линии, ahead — после неё
 
 // пит-лейн лежит справа от стартовой прямой
@@ -3343,6 +3348,7 @@ function hurtBot(b, impact){
   const now = performance.now();
   if (impact < 4 || now < b.hitUntil || b.finish != null) return;
   b.hitUntil = now + 800;
+  if (impact >= 12) deploySafetyCar();
   if (impact >= 9) yellowFlag();
   b.dmg = Math.min(1, b.dmg + (impact - 3) * .06);
   if (b.group.position.distanceToSquared(camera.position) < 80**2)
@@ -3391,7 +3397,70 @@ function freeObject(root){
     for (const m of [].concat(o.material || [])){ if (m.map && !shared.has(m.map)) m.map.dispose(); m.dispose(); }
   });
 }
-function clearBots(){ for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
+// ====== сейфти-кар ======
+const SC = {car: null, on: false, until: 0, next: 0, d: 0, lat: 0, v: 0, box: null, group: null, i: 0, crashAt: Infinity};
+const SC_SPEED = 36, SC_TEAM = {name: 'Сейфти-кар', p: 0xc9ced6, s: 0xe10600, num: 'SC'};
+async function loadSafetyCar(){
+  if (SC.group) return;
+  await loadCupAds();
+  const src = await cupFile('cup_lod'); if (!src || SC.group) return;
+  const root = cupPaint(SC_TEAM, src, 512); root.rotation.y = Math.PI; root.updateMatrixWorld(true);
+  let z = 0, k = 0;
+  root.traverse(o => { if (/^wheel\.?(Ft|Bk)\.?(L|R)$/.test(o.name)){ z += o.getWorldPosition(new THREE.Vector3()).z; k++; } });
+  const holder = new THREE.Group(); holder.add(root); holder.position.z = -z / (k || 1);
+  SC.group = new THREE.Group(); SC.group.add(holder);
+  // мигалка на крыше
+  SC.lamps = [-.28, .28].map(x => { const m = new THREE.Mesh(new THREE.BoxGeometry(.42, .12, .24), new THREE.MeshBasicMaterial({color: 0xffa000})); m.position.set(x, 1.4, .15); SC.group.add(m); return m; });
+}
+function leaderDistance(){ return Math.max(playerProgress(), ...race.bots.map(b => b.d)); }
+function deploySafetyCar(){
+  const now = performance.now();
+  if (SC.on || now < SC.next || !mode.laps || net.live || !race.started || race.flag || st.out || !SC.group) return;
+  SC.on = true; SC.until = now + 40000; SC.d = leaderDistance() + 45; SC.v = SC_SPEED; scene.add(SC.group); placeBot(SC);
+  flash('СЕЙФТИ-КАР на трассе! Обгонять нельзя', '#ffd400');
+}
+function endSafetyCar(quiet){
+  if (SC.group) scene.remove(SC.group);
+  if (SC.on && !quiet) flash('ЗЕЛЁНЫЙ ФЛАГ! Гонка продолжается', '#2ecc40');
+  SC.on = false; SC.next = performance.now() + 60000;
+  for (const b of race.bots) b.stopped = false;
+}
+// сколько метров по трассе от точки a вперёд до точки b
+const gapAhead = (a, b) => ((b - a) % T.total + T.total) % T.total;
+function updateSafetyCar(dt, now){
+  // иногда кто-то из соперников вылетает сам
+  if (race.started && now > SC.crashAt && !SC.on && !race.flag){
+    const me = playerProgress(), far = race.bots.filter(b => !b.pit && b.finish == null && gapAhead(me, b.d) > 150 && gapAhead(b.d, me) > 150);
+    if (far.length){
+      SC.crashAt = Infinity;
+      const b = far[Math.floor(Math.random() * far.length)];
+      b.stopped = true; b.dmg = Math.min(1, b.dmg + .4); b.home = (b.lat < 0 ? -1 : 1) * (T.W/2 - .6);
+      flash(`Авария: ${b.t.name} #${b.t.num}`, '#ff5050'); deploySafetyCar();
+      if (!SC.on) b.stopped = false;
+    }
+  }
+  if (!SC.on) return;
+  if (now > SC.until || race.flag || st.out){ endSafetyCar(); return; }
+  SC.d += SC.v * dt; placeBot(SC);
+  SC.lamps.forEach((l, n) => l.material.color.setHex((Math.floor(now / 250) + n) % 2 ? 0xffa000 : 0x553300));
+  // игрок: не быстрее 180 км/ч и без обгонов
+  if (!st.pit && !st.loose){
+    let cap = 50; const me = playerProgress();
+    for (const o of race.bots.filter(b => !b.pit && !b.stopped && b.finish == null).concat(SC)){
+      const gap = gapAhead(me, o.d);
+      if (gap > 0 && gap < 11 && o.v > 8) cap = Math.min(cap, Math.max(8, o.v + (gap - 7)));
+    }
+    if (st.speed > cap) st.speed = Math.max(cap, st.speed - 40 * dt);
+  }
+}
+// скорость соперника за сейфти-каром: догнать впереди идущего и ехать за ним
+function behindSafetyCar(b){
+  let gap = gapAhead(b.d, SC.d), v = SC.v;
+  for (const o of race.bots) if (o !== b && !o.pit && !o.stopped){ const g = gapAhead(b.d, o.d); if (g > 0 && g < gap){ gap = g; v = o.v; } }
+  if (st.finish == null && !st.pit){ const g = gapAhead(b.d, playerProgress()), pv = Math.abs(st.speed); if (g > 0 && g < gap && pv > 8){ gap = g; v = pv; } }
+  return gap > 25 ? 52 : Math.max(v * .8 - (gap < 5 ? 4 : 0), Math.min(52, v + (gap - 9) * .8), 0);
+}
+function clearBots(){ endSafetyCar(true); SC.next = 0; SC.crashAt = Infinity; for (const b of race.bots){ scene.remove(b.group); freeObject(b.group); } race.bots = []; }
 function rivalMesh(t){
   const e = {t}, group = new THREE.Group(), low = farCar(t);
     let hi = null;
@@ -3433,6 +3502,7 @@ function setupRace(){
   if (net.live) list.length = 0;                       // вдвоём с другом — без ботов
   const playerSlot = net.live ? (net.host ? 1 : 2) : race.grid ? race.grid.pos : 10; let slot = 0;
   race.grid = null;
+  if (mode.laps && !net.live){ loadSafetyCar(); SC.crashAt = Math.random() < .6 ? performance.now() + 45000 + Math.random() * 60000 : Infinity; }
   const gridPos = s => ({i: (T.N - 2 - 2*s + T.N) % T.N, lat: s % 2 ? -3 : 3});
   for (const e of list){
     if (++slot === playerSlot) slot++;
@@ -3463,8 +3533,9 @@ function updateBot(b, dt, now){
   if (b.remote) return updateFriend(b, dt);
   if (!race.started){ placeBot(b); return; }
   const i = indexAt(b.d), W = T.W, lap = Math.floor(b.d / T.total) + 1;
-  let target = race.profile[i] * b.skill * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
-  if (st.out) target = 0; else if (now < yellowUntil) target *= .6;
+  let target = race.profile[i] * b.skill * level.k * (1 - b.dmg * .14) * (1 - wx.w * .16), wantLat = b.home;
+  if (st.out) target = 0; else if (SC.on) target = Math.min(target, behindSafetyCar(b)); else if (now < yellowUntil) target *= .6;
+  if (b.stopped) target = 0;
   // пит-стоп соперника
   if (b.pit === 0 && b.pitLap > 0 && lap === b.pitLap && rel(i) >= -PIT.from - 40 && rel(i) < -PIT.from - 4) b.pit = 1;
   if (b.pit){
@@ -3483,8 +3554,14 @@ function updateBot(b, dt, now){
     } else if (!inPitRange(i)){ b.pit = 4; }
     if (b.pit === 4) b.pit = 0, b.pitLap = -1;
   }
-  // обгон: смотрим, кто впереди
-  if (!b.pit){
+  // обгон: смотрим, кто впереди; под сейфти-каром все идут колонной
+  if (SC.on && !b.pit){ if (!b.stopped) wantLat = 0; else wantLat = b.home; }
+  // стоящего игрока колонна объезжает, а не таранит
+  if (SC.on && !b.pit && !b.stopped && !st.pit && Math.abs(st.speed) <= 8){
+    const g = gapAhead(b.d, playerProgress()), at = st.lat || 0;
+    if (g < 45 || g > T.total - 6){ if (Math.abs(at) < 3.4) wantLat = THREE.MathUtils.clamp(at + (at > 0 ? -3.4 : 3.4), -T.W/2 + 1.2, T.W/2 - 1.2); }
+  }
+  if (!b.pit && !SC.on){
     const others = race.bots.filter(o => o !== b && !o.pit).concat(st.finish == null && !st.pit ? {d: playerProgress(), lat: st.lat || 0, v: Math.abs(st.speed)} : []);
     for (const o of others){
       let gap = ((o.d - b.d) % T.total + T.total) % T.total;
@@ -3502,7 +3579,7 @@ function updateBot(b, dt, now){
     }
     if (now < b.passUntil) wantLat = b.passLat;
   }
-  const acc = Math.min(PHYS.traction / 1.2, PHYS.engine / 1.2 / (b.v + 20)) - PHYS.drag * b.v * b.v;
+  const acc = (Math.min(PHYS.traction / 1.2, PHYS.engine / 1.2 / (b.v + 20)) - PHYS.drag * b.v * b.v) * Math.max(1, level.k*level.k);
   b.v = target > b.v ? Math.min(target, b.v + acc * dt) : Math.max(target, b.v - 34 * dt);
   b.lat += THREE.MathUtils.clamp(wantLat - b.lat, -1, 1) * Math.min(1, dt * (b.pit ? 6 : 2.2));
   b.d += b.v * dt;
@@ -3554,6 +3631,7 @@ function updateRace(dt){
     }
   }
   for (const b of race.bots) updateBot(b, dt, now);
+  updateSafetyCar(dt, now);
   if (race.started && st.finish == null) collide();
   // подробные модели — только у трёх ближайших, остальные упрощённые
   const near = race.bots.map(b => [b.group.position.distanceToSquared(camera.position), b]).sort((a, b) => a[0] - b[0]);
@@ -3887,6 +3965,11 @@ function showFps(now){
   $('fps').textContent = Math.round(fpsCount * 1000 / (now - fpsSince)) + ' FPS';
   fpsCount = 0; fpsSince = now;
 }
+const LEVELS = [{id: 'easy', name: 'Лёгкие', sub: 'можно обогнать новичку', k: .9},
+  {id: 'mid', name: 'Средние', sub: 'как было', k: 1}, {id: 'hard', name: 'Сложные', sub: 'быстрее и злее', k: 1.09}];
+let levelPick = Math.max(0, LEVELS.findIndex(l => l.id === (() => { try { return localStorage.getItem('f1p_level') || 'mid'; } catch(e){ return 'mid'; } })()));
+level = LEVELS[levelPick];
+cards($('levels'), LEVELS, l => `<span>${l.name}<br><small>${l.sub}</small></span>`, l => { level = l; try { localStorage.setItem('f1p_level', l.id); } catch(e){} }, levelPick);
 cards($('weather'), WEATHERS, w => `<span>${w.name}<br><small>${w.sub}</small></span>`, w => weatherMode = w, 0);
 cards($('tracks'), TRACK_DEFS, d => `${trackIcon(d)}<span>${d.name}<br><small>${d.sub}</small></span>`, d => pickedTrack = d, 0);
 let menuTyre = COMPOUNDS[1];
@@ -4582,7 +4665,7 @@ setInterval(() => {
 
 menuExtras();
 applyWheel();
-window.F1 = {racingLine, buildTrack, TRACK_DEFS_: () => TRACK_DEFS, person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
+window.F1 = {SC, deploySafetyCar, get level(){ return level; }, racingLine, buildTrack, TRACK_DEFS_: () => TRACK_DEFS, person, TEAMS_: () => TEAMS, wheelSteer, get mode(){ return mode; }, get champ(){ return champ; }, get ghost(){ return ghost; }, get ghostCar(){ return ghostCar; }, finishQuali, net, tilt, wx, press, showResults, st, camera, get car(){ return car; }, get T(){ return T; }, dbg: {get audio(){ return audio; }, get quality(){ return quality; }, THREE, scene, renderer, step, keys, playerPit, get track(){ return trackGroup; }, get pits(){ return pitGroup; }, race, updateBot, boxIndex, trackPoint, yawAt, standings}, freeCam: false};
 requestAnimationFrame(frame);
 
 </script>
