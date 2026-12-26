@@ -257,7 +257,7 @@
 <div id="results"><h2 id="resTitle"></h2><button id="resNext"></button><button id="replayBtn">▶ Повтор гонки</button><button id="toMenu">В меню</button><pre id="resList"></pre></div>
 <script>
 // Telegram на телефоне может держать старую копию: сверяемся с сервером и перезагружаемся, если вышла новая
-const BUILD = '1226-2156';
+const BUILD = '1226-2211';
 fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r => r.text()).then(t => {
   const m = t.match(/const BUILD = '([0-9.\-]+)'/);
   if (!m || m[1] === BUILD) return;
@@ -306,7 +306,7 @@ fetch(location.pathname + '?check=' + Date.now(), {cache: 'no-store'}).then(r =>
   <button id="challenge">📤 Отправить моё время другу</button>
   <button id="resume">▶ Продолжить заезд</button>
   <button id="go">Поехали</button>
-  <div class="credit">Версия 1226-2156</div>
+  <div class="credit">Версия 1226-2211</div>
   <details class="authors"><summary>Авторы</summary>
   <div class="credit">Звук моторов: Porsche 992 (Mr.Alexandre) и McLaren 675LT — Wikimedia Commons, CC BY 3.0 (обрезаны в петлю)</div>
   <div class="credit">Голоса рации: Piper, модели northern_english_male (CC BY-SA 4.0), ryan (CC BY-NC-SA 4.0) и dmitri (CC0)</div>
@@ -3256,7 +3256,8 @@ function step(dt){
     }
   }
   st.pos.y = THREE.MathUtils.lerp(a.y, b.y, t) + bankAt(i, lat, t);
-  const pitch = Math.atan2(b.y - a.y, seg) * fwd.dot(T.DIR[i]);
+  // наклон берём по самой дороге: у 3D-трасс высота точек на линии старта скачет, а дорога ровная
+  const pitch = Math.atan2(b.y + bankAt(i + 1, lat) - a.y - bankAt(i, lat), seg) * fwd.dot(T.DIR[i]);
 
   // круги и сектора
   const N = T.N, now = performance.now() / 1000;
@@ -3933,7 +3934,7 @@ function placeBot(b){
   const p = b.group.position.copy(T.S[i]).lerp(T.S[j], t).addScaledVector(T.RIGHT[i], b.lat); p.y += bankAt(i, b.lat, t);
   if (b.box) p.y = b.box.y;
   const ya = yawAt(i), yb = yawAt(j);
-  b.group.rotation.set(Math.atan2(T.S[j].y - T.S[i].y, Math.hypot(T.S[j].x - T.S[i].x, T.S[j].z - T.S[i].z)), ya + Math.atan2(Math.sin(yb-ya), Math.cos(yb-ya)) * t, Math.atan((bankAt(i, b.lat + 1, t) - bankAt(i, b.lat - 1, t)) / 2), 'YXZ');
+  b.group.rotation.set(Math.atan2(T.S[j].y + bankAt(j, b.lat) - T.S[i].y - bankAt(i, b.lat), Math.hypot(T.S[j].x - T.S[i].x, T.S[j].z - T.S[i].z)), ya + Math.atan2(Math.sin(yb-ya), Math.cos(yb-ya)) * t, Math.atan((bankAt(i, b.lat + 1, t) - bankAt(i, b.lat - 1, t)) / 2), 'YXZ');
   b.i = i;
 }
 // освобождаем память видеокарты: иначе после нескольких гонок телефон вылетает
